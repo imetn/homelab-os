@@ -124,7 +124,7 @@ export function SpeedV5({ snap, mode, modePicker, onRunningChange }: SpeedV5Prop
           icon: <Globe size={17} variant="outline" />,
           label: tr("运营商"),
           title: ispDisplay || ispName || tr("公网宽带"),
-          subtitle: wanIp || publicState || "PPPoE",
+          subtitle: wanIp || publicState || "WAN",
         }
       : mode === "lan"
         ? {

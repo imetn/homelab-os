@@ -119,7 +119,7 @@ table inet fw4 {
 	}
 }
 `
-	kRows, known := KernelExposure([]byte(ruleset))
+	kRows, known := KernelExposure([]byte(ruleset), "pppoe-wan")
 	if known {
 		t.Fatal("expected known=false due to @missing_set")
 	}
@@ -142,12 +142,12 @@ table inet fw4 {
 	}
 }
 `
-	kClean, knownClean := KernelExposure([]byte(cleanRuleset))
+	kClean, knownClean := KernelExposure([]byte(cleanRuleset), "pppoe-wan")
 	if !knownClean || len(kClean) != 4 {
 		t.Fatalf("clean KernelExposure: known=%v len=%d", knownClean, len(kClean))
 	}
 	// Unparseable garbage -> known=false
-	if _, k := KernelExposure([]byte("not nftables output")); k {
+	if _, k := KernelExposure([]byte("not nftables output"), "pppoe-wan"); k {
 		t.Fatal("garbage ruleset should have known=false")
 	}
 
@@ -172,6 +172,9 @@ table inet fw4 {
 			}
 		},
 		RunCmd: func(ctx context.Context, name string, args ...string) ([]byte, error) {
+			if name == "ubus" {
+				return []byte(`{"l3_device":"pppoe-wan"}`), nil
+			}
 			return []byte(cleanRuleset), nil
 		},
 		Clients: ClientMaps{Mu: &mu, IPToName: &ipToName},

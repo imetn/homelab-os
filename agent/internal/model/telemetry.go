@@ -124,6 +124,7 @@ type SystemTelemetry struct {
 	CPUPowerW      *float64             `json:"cpuPowerW,omitempty"`
 	Load1          *float64             `json:"load1"`
 	LanIP          string               `json:"lanIp,omitempty"`
+	WanProto       string               `json:"wanProto,omitempty"`
 	WanIP          string               `json:"wanIp"`
 	WanAddress     *WANAddressSummary   `json:"wanAddress,omitempty"`
 	WanISP         string               `json:"wanIsp,omitempty"`
@@ -139,6 +140,7 @@ type SystemTelemetry struct {
 }
 
 type PortTelemetry struct {
+	WAN        bool     `json:"wan"`
 	ID         string   `json:"id"`
 	Status     string   `json:"status"`
 	SpeedMbps  *int     `json:"speedMbps"`

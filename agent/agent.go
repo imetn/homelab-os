@@ -128,6 +128,7 @@ type agentRateState struct {
 	prevPortSamples map[string]prevPortState
 	wanRates        []RateSample
 	wanRatePending  bool
+	wanPort         string
 	wanHours        []WANHour
 	wanAddress      atomic.Pointer[wanAddressSummary]
 	wanLatencyMs    float64
@@ -165,6 +166,7 @@ type agentTelemetryCaches struct {
 	cachedClients  []ClientTelemetry
 	cachedSystem   SystemTelemetry
 	cachedPorts    []PortTelemetry
+	cachedWAN      gw.WANStatus
 	cachedDisks    []DiskTelemetry
 	cachedDocker   []DockerTelemetry
 	tailscale      TailscaleTelemetry

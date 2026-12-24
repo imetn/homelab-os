@@ -97,6 +97,8 @@ func TestInventoryGETHandlers(t *testing.T) {
 				return nil, errors.New("fixture failed")
 			}
 			return []byte(inventoryNFT), nil
+		case "ubus call network.interface.wan status":
+			return []byte(`{"l3_device":"pppoe-wan"}`), nil
 		case "ubus call network.interface dump":
 			return []byte(`{"interface":[{"interface":"lab","ipv4-address":[{"address":"192.0.2.1","mask":24}]}]}`), nil
 		default:
@@ -462,22 +464,22 @@ table inet proxy {
 		meta l4proto udp counter return
 	}
 }`
-	rows, known := kernelExposure([]byte(rules))
+	rows, known := kernelExposure([]byte(rules), "pppoe-wan")
 	if !known || len(rows) != 1 || rows[0].ExternalPort != "8897" {
 		t.Fatal(rows, known)
 	}
-	if _, known = kernelExposure([]byte(strings.Replace(rules, `elements = { "br-lan" }`, "", 1))); known {
+	if _, known = kernelExposure([]byte(strings.Replace(rules, `elements = { "br-lan" }`, "", 1)), "pppoe-wan"); known {
 		t.Fatal("unresolved interface set treated as known")
 	}
-	if _, known = kernelExposure([]byte(strings.Replace(rules, "tcp : continue", "tcp : accept", 1))); !known {
+	if _, known = kernelExposure([]byte(strings.Replace(rules, "tcp : continue", "tcp : accept", 1)), "pppoe-wan"); !known {
 		t.Fatal("LAN-only verdict map must not matter")
 	}
 	negated := strings.Replace(rules, `iifname "pppoe-wan" tcp dport 8897 counter accept`, `iifname != "tailscale0*" udp dport 41641 counter accept`, 1)
-	if rows, known = kernelExposure([]byte(negated)); !known || len(rows) != 1 || rows[0].ExternalPort != "41641" {
+	if rows, known = kernelExposure([]byte(negated), "pppoe-wan"); !known || len(rows) != 1 || rows[0].ExternalPort != "41641" {
 		t.Fatal("negated interface must still apply to WAN", rows, known)
 	}
 	wan := strings.Replace(strings.Replace(rules, `"br-lan"`, `"pppoe-wan"`, 1), "tcp : continue", "tcp : accept", 1)
-	if _, known = kernelExposure([]byte(wan)); known {
+	if _, known = kernelExposure([]byte(wan), "pppoe-wan"); known {
 		t.Fatal("accepting verdict map on WAN treated as known")
 	}
 }

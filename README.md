@@ -52,7 +52,7 @@
 | --- | --- |
 | 架构 | 只支持 x86-64。机箱图按上面那台网关绘制 |
 | 系统 | OpenWrt，fw4（nftables），cgroup v2，并装好 `curl` |
-| 网络 | WAN 为 `eth0` 上的 PPPoE（`pppoe-wan`），LAN 为 `br-lan` |
+| 网络 | 通过 netifd 的 `wan` 接口识别 PPPoE、DHCP 或静态 IPv4，LAN 为 `br-lan` |
 | 时区 | 每日统计和排期用北京时间 |
 | HTTPS | 自带的 Caddy 配置需要一个托管在 Cloudflare 的域名 |
 | 可选 | Docker、Mihomo（Nikki）、Home Assistant、开了 SSH 的小米 AP |

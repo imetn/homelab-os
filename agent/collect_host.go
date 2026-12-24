@@ -60,30 +60,11 @@ func readLanIPv4(site *config.SiteConfig) string {
 	return ""
 }
 
-func readWanIPv4() (string, bool) {
-	modemIP := activeSite().ModemIP
-	for _, ifName := range []string{"pppoe-wan", "eth0"} {
-		iface, err := net.InterfaceByName(ifName)
-		if err != nil || iface.Flags&net.FlagUp == 0 {
-			continue
-		}
-		addrs, err := iface.Addrs()
-		if err != nil {
-			continue
-		}
-		for _, addr := range addrs {
-			if ipnet, ok := addr.(*net.IPNet); ok {
-				ip4 := ipnet.IP.To4()
-				if ip4 != nil && !ip4.IsLoopback() {
-					if ifName == "eth0" && modemIP != "" && ip4.String() == modemIP {
-						continue
-					}
-					return ip4.String(), true
-				}
-			}
-		}
-	}
-	return "", false
+func (a *Agent) cachedWANAddress() (string, string) {
+	a.cache.mu.RLock()
+	wan := a.cache.cachedWAN
+	a.cache.mu.RUnlock()
+	return wan.IPv4(), wan.Proto
 }
 
 func (a *Agent) readSystem(conntrackTotal int) SystemTelemetry {
@@ -97,7 +78,8 @@ func (a *Agent) readSystem(conntrackTotal int) SystemTelemetry {
 		out.ConntrackCount = &v
 	}
 	out.LanIP = readLanIPv4(a.siteConfig())
-	out.WanIP, out.WanOnline = readWanIPv4()
+	out.WanIP, out.WanProto = a.cachedWANAddress()
+	out.WanOnline = out.WanIP != ""
 	out.WanAddress = a.rates.wanAddress.Load().Current(out.WanIP, time.Now())
 
 	a.rates.mu.Lock()
