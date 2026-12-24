@@ -217,6 +217,10 @@ export function normalizeClients(
       .map((n) => [n.id.trim(), cleanStr(n.name) || n.id.trim()])
   );
 
+  // A Deco mesh reports no traffic totals, and its units rarely have a telling host name.
+  const decoNodes = rawApNodes.filter((n) => n && typeof n === "object" && n.source === "deco");
+  const decoUnits = new Map(decoNodes.map((n) => [cleanStr(n.mac).toUpperCase(), n]));
+
   const rawClients = Array.isArray(live.clients) ? live.clients : [];
   const nextClients: ClientDevice[] = [];
   const sameSample = finiteNum(live.timestamp) === base.sampledAt;
@@ -236,6 +240,7 @@ export function normalizeClients(
       const fallback = inferDeviceProfile(rawDisplay, hostname, mac, ip);
       if (fallback.kind !== "pc-tower") inferred = fallback;
     }
+    if (decoUnits.has(mac)) inferred = { kind: "router-ap", zone: "internal", model: cleanStr(decoUnits.get(mac)?.model) };
     const displayName =
       alias || (hostname && hostname !== ip ? hostname : inferred.smartName || ip || model || mac);
 
@@ -288,7 +293,7 @@ export function normalizeClients(
     const txMbps = finiteNum(c.txMbps);
     const uptimeSec = finiteNum(c.uptimeSec);
     // Totals come from the AP. The gateway sends 0 for a wired device: not measured, not zero.
-    const apTotals = c.band !== "wired" || Boolean(c.totalRxGb || c.totalTxGb);
+    const apTotals = decoNodes.length === 0 && (c.band !== "wired" || Boolean(c.totalRxGb || c.totalTxGb));
 
     nextClients.push({
       id: mac.toLowerCase().replace(/:/g, "-"),

@@ -44,6 +44,7 @@
 - 有多台 AP 组 Mesh 时，只需解锁主 AP。
 - 网关上要装 `openssh-client`，OpenWrt 自带的 SSH 客户端不行。再把 AP 的地址和密钥路径写进 `site.json` 的 `apNodes`。
 - 不解锁也能用，只是没有信号、频段和漫游这些 Wi-Fi 数据。
+- TP-Link Deco 不用 SSH，在 `site.json` 里把主 AP 的 `source` 设为 `deco`，再给一个存放拥有者密码的文件即可，见[配置说明](agent/SITE_CONFIG.md#tp-link-deco)。Deco 不提供单台设备的信号强度。
 - 别的品牌要适配 [`agent/collect_wireless.go`](agent/collect_wireless.go)，它按小米固件的输出格式解析。
 
 ### 环境要求
@@ -55,7 +56,7 @@
 | 网络 | WAN 为 `eth0` 上的 PPPoE（`pppoe-wan`），LAN 为 `br-lan` |
 | 时区 | 每日统计和排期用北京时间 |
 | HTTPS | 自带的 Caddy 配置需要一个托管在 Cloudflare 的域名 |
-| 可选 | Docker、Mihomo（Nikki）、Home Assistant、开了 SSH 的小米 AP |
+| 可选 | Docker、Mihomo（Nikki）、Home Assistant、开了 SSH 的小米 AP 或 TP-Link Deco |
 
 没装可选组件时，对应页面没有数据，其余照常。
 

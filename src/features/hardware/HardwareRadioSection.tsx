@@ -480,6 +480,11 @@ export function HardwareRadioSection({
   const sigPoor = wifiOnline.filter((c) => classifyWifiRssi(c.signalDbm) === "poor").length;
   const sigWeak = weakClients.length;
   const sigSampled = sigGreat + sigGood + sigWeak;
+  // No verdict without a sample: some APs report no signal at all.
+  const weakTone = sigSampled === 0 ? "text-[var(--u5-ink-3)]" : sigWeak > 0 ? "text-[var(--u5-warn)]" : "text-[var(--u5-ok)]";
+  const weakText = sigSampled === 0 ? "—" : tr("{0} 台", sigWeak);
+  const unmeasured = sigSampled === 0 && radios.length === 0;
+  const healthy = crowdedCount === 0 && sigWeak === 0;
   const sigDenominator = Math.max(1, sigSampled);
 
   const filteredWifiClients = wifiOnline.filter((c) => {
@@ -529,8 +534,8 @@ export function HardwareRadioSection({
         <div className="min-w-0 border-t border-[var(--u5-hairline)] pt-3 lg:border-t-0 lg:pl-5 lg:pt-0">
           <div className="text-[length:var(--u5-fs-sm)] text-[var(--u5-ink-3)]">{tr("弱信号终端")}</div>
           <div className="u5-mono mt-1 flex items-baseline gap-1.5">
-            <span className={`text-[length:var(--u5-fs-lg)] font-semibold leading-tight ${sigWeak > 0 ? "text-[var(--u5-warn)]" : "text-[var(--u5-ok)]"}`}>
-              {tr("{0} 台", sigWeak)}
+            <span className={`text-[length:var(--u5-fs-lg)] font-semibold leading-tight ${weakTone}`}>
+              {weakText}
             </span>
           </div>
           <div className="u5-mono mt-1 truncate text-[length:var(--u5-fs-sm)] text-[var(--u5-ink-3)]">
@@ -620,8 +625,8 @@ export function HardwareRadioSection({
         <section className="u5-m-card flex flex-col gap-3 p-4 lg:!rounded-none lg:!border-0 lg:!bg-transparent lg:p-0 lg:!shadow-none">
           <div className="flex items-center justify-between">
             <span className="u5-sec-title">{tr("无线健康诊断")}</span>
-            <span className={`u5-mono text-[length:var(--u5-fs-sm)] font-semibold ${crowdedCount === 0 && sigWeak === 0 ? "text-[var(--u5-ok)]" : "text-[var(--u5-warn)]"}`}>
-              {crowdedCount === 0 && sigWeak === 0 ? tr("优秀") : tr("需关注")}
+            <span className={`u5-mono text-[length:var(--u5-fs-sm)] font-semibold ${unmeasured ? "text-[var(--u5-ink-3)]" : healthy ? "text-[var(--u5-ok)]" : "text-[var(--u5-warn)]"}`}>
+              {unmeasured ? "—" : healthy ? tr("优秀") : tr("需关注")}
             </span>
           </div>
 
@@ -664,12 +669,12 @@ export function HardwareRadioSection({
             <div className="py-1">
               <div className="mb-1.5 flex items-center justify-between">
                 <span className="font-medium text-[var(--u5-ink)]">{tr("弱信号终端 (<-65 dBm)")}</span>
-                <span className={`u5-mono text-[length:var(--u5-fs-sm)] ${weakClients.length > 0 ? "text-[var(--u5-warn)]" : "text-[var(--u5-ok)]"}`}>
-                  {tr("{0} 台", weakClients.length)}
+                <span className={`u5-mono text-[length:var(--u5-fs-sm)] ${weakTone}`}>
+                  {weakText}
                 </span>
               </div>
               {weakClients.length === 0 ? (
-                <div className="text-[length:var(--u5-fs-sm)] text-[var(--u5-ink-3)]">{tr("全部优于 -65 dBm")}</div>
+                <div className="text-[length:var(--u5-fs-sm)] text-[var(--u5-ink-3)]">{sigSampled === 0 ? tr("暂无信号样本") : tr("全部优于 -65 dBm")}</div>
               ) : (
                 <div className="flex flex-col gap-1">
                   {weakClients.slice(0, 6).map((c) => (

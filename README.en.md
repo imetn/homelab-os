@@ -44,6 +44,7 @@ Rates, traffic, limits and proxying happen on the gateway and don't involve the 
 - With several APs in a mesh, only the main one needs it.
 - Install `openssh-client` on the gateway, OpenWrt's built-in SSH client won't do. Then add the AP's address and key path to `apNodes` in `site.json`.
 - Without SSH everything else still works. You only miss Wi-Fi data such as signal, band and roaming.
+- TP-Link Deco needs no SSH. Set `source` of the main AP to `deco` in `site.json` and name a file that holds the owner password, see the [reference](agent/SITE_CONFIG.md#tp-link-deco). Deco reports no signal strength per device.
 - For other brands, adapt [`agent/collect_wireless.go`](agent/collect_wireless.go), which parses the output of Xiaomi firmware.
 
 ### Requirements
@@ -55,7 +56,7 @@ Rates, traffic, limits and proxying happen on the gateway and don't involve the 
 | Network | WAN is PPPoE on `eth0` (`pppoe-wan`), LAN is `br-lan` |
 | Time zone | Daily totals and schedules use UTC+8 |
 | HTTPS | The included Caddy setup needs a domain on Cloudflare |
-| Optional | Docker, Mihomo (Nikki), Home Assistant, a Xiaomi AP with SSH unlocked |
+| Optional | Docker, Mihomo (Nikki), Home Assistant, a Xiaomi AP with SSH unlocked or TP-Link Deco |
 
 Pages of missing optional parts stay empty. The rest works as usual.
 

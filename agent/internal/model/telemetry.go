@@ -318,6 +318,9 @@ type APNodeTelemetry struct {
 	ClientsIot        int    `json:"clientsIot"`
 	ClientsWired      int    `json:"clientsWired"`
 	Online            bool   `json:"online"`
+	// Source is set when the AP data doesn't come from Xiaomi firmware. A "deco" mesh
+	// reports no signal and no traffic totals for its clients.
+	Source string `json:"source,omitempty"`
 }
 
 type TelemetrySnapshot struct {

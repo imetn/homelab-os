@@ -126,6 +126,10 @@ func (h floorplanRoutes) handleFloorplanConfig(w http.ResponseWriter, r *http.Re
 
 func (h floorplanRoutes) resolveFloorplanSurveyTarget(w http.ResponseWriter, r *http.Request, reqClientMAC string) (target *ClientTelemetry, mac, ifname, band string, ok bool) {
 	a := h.a
+	if _, ok := a.siteConfig().DecoAP(); ok {
+		writeAPIError(w, http.StatusConflict, httpx.CodeUnsupportedIface, "Deco 不提供单台设备的信号强度，无法点测")
+		return nil, "", "", "", false
+	}
 	// Resolve target client either by explicit MAC or by caller LAN IP.
 	reqMAC := strings.ToUpper(strings.TrimSpace(reqClientMAC))
 	callerIP := clientIP(r)

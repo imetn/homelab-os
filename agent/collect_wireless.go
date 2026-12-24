@@ -13,9 +13,10 @@ import (
 	"time"
 )
 
-// apSSHKeyPath is empty when site.json names no key, which turns AP polling off.
+// apSSHKeyPath is empty when site.json names no key, which turns SSH polling off.
+// A Deco has no SSH, so a key left in its entry is ignored.
 func apSSHKeyPath() string {
-	if ap, ok := activeSite().PrimaryAP(); ok {
+	if ap, ok := activeSite().PrimaryAP(); ok && ap.Source != config.APSourceDeco {
 		return ap.SSHKeyPath
 	}
 	return ""
