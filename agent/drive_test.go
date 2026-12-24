@@ -108,8 +108,8 @@ func TestDriveProtectAndDelete(t *testing.T) {
 }
 
 func TestDriveLinuxAtomicOperations(t *testing.T) {
-	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
-		t.Skip("needs Linux amd64 for renameat2")
+	if runtime.GOOS != "linux" || (runtime.GOARCH != "amd64" && runtime.GOARCH != "arm64") {
+		t.Skip("needs Linux amd64 or arm64 for renameat2")
 	}
 	sata, _ := testDrives(t)
 	fileRequest(t, "mkdir", `{"root":"sata","name":"target"}`, 200)
