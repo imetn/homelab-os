@@ -613,6 +613,7 @@ export const SERVER_EN: Record<string, string> = {
   "不能选择路由器节点自身作为点测终端": "A router node cannot be the test device",
   "当前设备连在副节点 Mesh AP，暂无法读取单机实时信号，请靠近主 AP 或稍后重试": "This device is on a secondary mesh AP, so its live signal cannot be read. Move closer to the main AP or try later.",
   "未检测到该设备在主 AP 的无线关联，请确认已连上家庭 Wi-Fi 后重试": "This device is not associated with the main AP. Connect to your home Wi-Fi and try again.",
+  "Deco 不提供单台设备的信号强度，无法点测": "Deco reports no signal strength per device, so it cannot be measured here.",
   "采样过于频繁，请间隔 2 秒再点测": "Too fast. Wait 2 seconds between measurements.",
   "采样期间设备不在主 AP 关联表内（可能刚漫游到副节点 Mesh AP 或断开），请原地重试": "The device left the main AP while sampling (it may have roamed or disconnected). Stay there and try again.",
   "保存点测记录失败": "Could not save the measurement",

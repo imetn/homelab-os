@@ -169,6 +169,7 @@ export interface LiveTelemetryPayload {
     clientsIot?: number;
     clientsWired?: number;
     online?: boolean;
+    source?: string;
   }>;
   system: {
     host: string;

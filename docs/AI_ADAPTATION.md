@@ -102,7 +102,7 @@ When adapting HomeLab OS to hardware different from the reference N150 + Xiaomi 
 | --- | --- | --- |
 | Site topology, IPs, mounts, APs | `agent/SITE_CONFIG.md`, `agent/site.example.json` | Always configure real values in `<DataDir>/site.json`, never hardcode in source |
 | WAN interface / PPPoE assumption | `agent/collect_services.go` (`detectWanL3Device`, `currentWanDevice`), `agent/collect_ports.go` | Default assumes `eth0` + `pppoe-wan` and LAN bridge `br-lan` |
-| Wireless AP telemetry | `agent/collect_wireless.go` | Parses Xiaomi SSH output (`trafficd`, `iwinfo`, `iw`); replace parser for OpenWrt/UniFi/other APs |
+| Wireless AP telemetry | `agent/collect_wireless.go` | Parses Xiaomi SSH output (`trafficd`, `iwinfo`, `iw`); replace parser for OpenWrt/UniFi/other APs. TP-Link Deco has its own source: `agent/collect_deco.go`, `agent/internal/deco/` |
 | Physical ports & chassis SVG | `agent/collect_ports.go`, `src/components/N150Chassis.tsx`, `src/features/hardware/` | Reference chassis models a 6-port N150 (`eth0`..`eth5`) |
 | Storage volumes & SMART | `agent/internal/hardware/`, `agent/SITE_CONFIG.md` (`driveRoots`, `storageMounts`) | Usage and SMART cards expect `nvme` / `sata` root keys when present |
 | Timezone for daily stats & schedules | `agent/main.go` (`cstZone`) | Defaults to `Asia/Shanghai` (UTC+8) |

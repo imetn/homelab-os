@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"homelab-agent/internal/config"
+	"homelab-agent/internal/deco"
 	gw "homelab-agent/internal/gateway"
 	"homelab-agent/internal/guardian"
 	"homelab-agent/internal/registry"
@@ -194,6 +195,7 @@ type agentWirelessState struct {
 	apClients       map[string]apClientInfo
 	apLastOk        time.Time
 	apFailures      failureStreak
+	deco            deco.Source
 	radiosMu        sync.Mutex
 	cachedRadios    []RadioTelemetry
 	radiosChecked   time.Time
@@ -369,6 +371,9 @@ func (a *Agent) startBackgroundWorkers() {
 	}
 	a.startWorker(a.portSampler)
 	a.startWorker(a.backgroundProber)
+	if _, ok := a.siteConfig().DecoAP(); ok {
+		a.startWorker(a.decoPoller)
+	}
 	a.startWorker(a.wanProber)
 	a.startWorker(a.fanGuardWorker)
 	a.startWorker((gatewayBridge{a}).watchWANAddresses)

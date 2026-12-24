@@ -453,19 +453,7 @@ func (a *Agent) refreshAsyncMetrics() {
 	go func() {
 		defer recoverTask("async.ap")
 		defer wg.Done()
-		apMap, apOk := fetchXiaomiAPTrafficd(a.life.ctx)
-		if a.life.ctx.Err() != nil {
-			return
-		}
-		a.wireless.apFailures.observe(a.sub.notify, "ap", "主 AP", apOk)
-		a.wireless.mu.Lock()
-		if apOk {
-			a.wireless.apClients = apMap
-			a.wireless.apLastOk = time.Now()
-		} else if !a.wireless.apLastOk.IsZero() && time.Since(a.wireless.apLastOk) > 60*time.Second {
-			a.wireless.apClients = make(map[string]apClientInfo)
-		}
-		a.wireless.mu.Unlock()
+		a.refreshAPClients()
 		if needRadioCheck && a.life.ctx.Err() == nil {
 			a.refreshRadios(false)
 		}
@@ -559,6 +547,10 @@ func buildAPNodesTelemetry(site *config.SiteConfig, clients []ClientTelemetry, p
 			portSpeedByID[strings.ToLower(strings.TrimSpace(p.ID))] = *p.SpeedMbps
 		}
 	}
+	source := ""
+	if ap, ok := site.DecoAP(); ok {
+		source = ap.Source
+	}
 	out := make([]APNodeTelemetry, 0, len(site.APNodes))
 	for _, cfgAP := range site.APNodes {
 		id := strings.TrimSpace(cfgAP.ID)
@@ -635,6 +627,7 @@ func buildAPNodesTelemetry(site *config.SiteConfig, clients []ClientTelemetry, p
 			ClientsIot:        cIot,
 			ClientsWired:      cWired,
 			Online:            (matched != nil && matched.Online) || (c5+c24+cIot+cWired) > 0,
+			Source:            source,
 		}
 		if !cfgAP.IsMesh {
 			node.Channel5g = ch5g

@@ -229,8 +229,8 @@ export function OverviewMobile({
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-baseline gap-2">
             <span className="text-[length:var(--u5-fs-lg)] font-semibold text-[var(--u5-ink)]">{tr("无线覆盖")}</span>
-            <span className={`text-[length:var(--u5-fs-sm)] font-medium ${weakWifiCount === 0 ? "text-[var(--u5-ok)]" : "text-[var(--u5-warn)]"}`}>
-              {weakWifiCount === 0 ? tr("5G 良好") : tr("5G {0} 台弱信号", weakWifiCount)}
+            <span className={`text-[length:var(--u5-fs-sm)] font-medium ${signalDots.length === 0 ? "text-[var(--u5-ink-3)]" : weakWifiCount === 0 ? "text-[var(--u5-ok)]" : "text-[var(--u5-warn)]"}`}>
+              {signalDots.length === 0 ? tr("{0} 暂无采样", "5G") : weakWifiCount === 0 ? tr("5G 良好") : tr("5G {0} 台弱信号", weakWifiCount)}
             </span>
           </div>
           <button type="button" onClick={onOpenFloorplan} className="text-[length:var(--u5-fs-base)] font-medium text-[var(--u5-blue)]">

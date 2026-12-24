@@ -158,3 +158,31 @@ test("unmeasured proxy/mihomo/docker/tailscale/history/AP fields stay undefined 
   assert.equal(fmtBpsRate(undefined, "—"), "—");
   assert.equal(formatMbps(Number.NaN), "—");
 });
+
+test("a Deco mesh shows no totals or signal it never reported, and its units count as APs", () => {
+  const live = (source) => ({
+    timestamp: 1000,
+    system: { wanOnline: true },
+    apNodes: [
+      { id: "deco-main", name: "Deco A", model: "Deco X60", mac: "02:00:00:00:01:01", online: true, source },
+      { id: "deco-b", name: "Deco B", model: "Deco X60", mac: "02:00:00:00:01:02", backhaul: "ETH 1G", backhaulSpeedMbps: 1000, online: true, source },
+    ],
+    clients: [
+      { mac: "02:00:00:00:01:02", ip: "192.0.2.12", hostname: "unit-b", online: true, band: "wired", uplinkNode: "deco-main", rxMbps: 0, txMbps: 0, totalRxGb: 0, totalTxGb: 0 },
+      { mac: "02:00:00:00:02:01", ip: "192.0.2.21", hostname: "phone", online: true, band: "5g", uplinkNode: "deco-b", rxMbps: 12.5, txMbps: 0.25, totalRxGb: 0, totalTxGb: 0, uptimeSec: 0 },
+    ],
+  });
+  const [unit, phone] = mergeLiveTelemetry(createLiveBaseSnapshot(), live("deco")).clients;
+  assert.equal(unit.kind, "router-ap");
+  assert.equal(phone.totalRxGb, undefined);
+  assert.equal(fmtGb(phone.totalTxGb), "—");
+  assert.equal(phone.signalDbm, undefined);
+  assert.equal(phone.experiencePct, undefined);
+  assert.equal(phone.uptimeSec, undefined);
+  assert.equal(phone.uplinkLabel, "Deco B");
+  assert.equal(phone.rxMbps, 12.5);
+  // Other APs measure totals, so their zero stays a zero.
+  const [other, measured] = mergeLiveTelemetry(createLiveBaseSnapshot(), live(undefined)).clients;
+  assert.notEqual(other.kind, "router-ap");
+  assert.equal(measured.totalRxGb, 0);
+});

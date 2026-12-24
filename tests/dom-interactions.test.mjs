@@ -1499,3 +1499,48 @@ test("DOM: going back to the other drive moves the drive selector with the file 
   assert.deepEqual([selected, api.nav.activeRoot, api.nav.currentPath], ["nvme", "nvme", "/films"]);
   await act(async () => root.unmount());
 });
+
+test("DOM: Wi-Fi pages give no verdict when the AP reports no signal at all", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => Response.json({ ok: false, radios: [], history: [], items: [], pings: [] }));
+  const { HardwareRadioSection } = await vite.ssrLoadModule("/src/features/hardware/HardwareRadioSection.tsx");
+  const { OverviewV5 } = await vite.ssrLoadModule("/src/components/v5/OverviewV5.tsx");
+  const { createLiveBaseSnapshot, mergeLiveTelemetry } = await vite.ssrLoadModule("/src/engine/liveAdapter.ts");
+  const snapWith = (signal) => mergeLiveTelemetry(createLiveBaseSnapshot(), {
+    timestamp: 1000,
+    system: { wanOnline: true },
+    clients: [{ mac: "02:00:00:00:02:01", ip: "192.0.2.21", hostname: "phone", online: true, band: "5g", uplinkNode: "ap", ...signal }],
+  });
+  const noop = () => {};
+  const handlers = Object.fromEntries(["Clients", "ClientDetail", "Topology", "Floorplan", "Hardware", "Radio", "Proxy", "Speed", "Docker", "Drive", "Events"].map((n) => [`onOpen${n}`, noop]));
+  const render = async (element) => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(element);
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    const text = container.textContent;
+    await act(async () => root.unmount());
+    container.remove();
+    return text;
+  };
+  const radio = (signal) => render(createElement(HardwareRadioSection, { snap: snapWith(signal), compact: false, onSelectClient: noop }));
+  const overview = (signal) => render(createElement(OverviewV5, { snap: snapWith(signal), ...handlers }));
+  const matchMedia = window.matchMedia;
+  t.after(() => { window.matchMedia = matchMedia; });
+  const useWidth = (desktop) => {
+    window.matchMedia = () => ({ matches: desktop, addEventListener: noop, removeEventListener: noop, addListener: noop, removeListener: noop });
+  };
+
+  assert.doesNotMatch(await radio({}), /优秀|全部优于/);
+  assert.match(await radio({}), /暂无信号样本/);
+  assert.match(await radio({ signalDbm: -50 }), /优秀.*全部优于/);
+  useWidth(true);
+  assert.match(await overview({}), /暂无信号样本/);
+  assert.doesNotMatch(await overview({}), /覆盖良好/);
+  useWidth(false);
+  assert.doesNotMatch(await overview({}), /5G 良好/);
+  assert.match(await overview({}), /5G 暂无采样/);
+  assert.match(await overview({ signalDbm: -50 }), /5G 良好/);
+});

@@ -40,6 +40,8 @@ type APNode struct {
 	SSHHost        string        `json:"sshHost,omitempty"`
 	SSHUser        string        `json:"sshUser,omitempty"`
 	SSHKeyPath     string        `json:"sshKeyPath,omitempty"`
+	Source         string        `json:"source,omitempty"`
+	PasswordFile   string        `json:"passwordFile,omitempty"`
 	IsMesh         bool          `json:"isMesh,omitempty"`
 	Location       string        `json:"location,omitempty"`
 	RadioMACPrefix string        `json:"radioMacPrefix,omitempty"`
@@ -247,6 +249,8 @@ func (s *SiteConfig) normalize() {
 		ap.SSHHost = strings.TrimSpace(ap.SSHHost)
 		ap.SSHUser = strings.TrimSpace(ap.SSHUser)
 		ap.SSHKeyPath = strings.TrimSpace(ap.SSHKeyPath)
+		ap.Source = strings.ToLower(strings.TrimSpace(ap.Source))
+		ap.PasswordFile = strings.TrimSpace(ap.PasswordFile)
 		ap.Location = strings.TrimSpace(ap.Location)
 		ap.RadioMACPrefix = strings.ToLower(strings.TrimSpace(ap.RadioMACPrefix))
 		if norm := normalizeMAC(ap.MAC); norm != "" {
@@ -498,6 +502,15 @@ func (s *SiteConfig) PrimaryAP() (APNode, bool) {
 	return s.APNodes[0], true
 }
 
+// APSourceDeco marks a primary AP read through the TP-Link Deco web API instead of SSH.
+const APSourceDeco = "deco"
+
+// DecoAP returns the primary AP when it is the main unit of a Deco mesh.
+func (s *SiteConfig) DecoAP() (APNode, bool) {
+	ap, ok := s.PrimaryAP()
+	return ap, ok && ap.Source == APSourceDeco
+}
+
 // PrimaryAPSSHTarget returns "user@host" for the primary AP, or "" if unconfigured.
 func (s *SiteConfig) PrimaryAPSSHTarget() string {
 	ap, ok := s.PrimaryAP()
@@ -531,10 +544,14 @@ func (s *SiteConfig) PrimaryAPSourceLabel() string {
 	if label == "" {
 		label = "AP"
 	}
-	if ap.IP != "" {
-		return fmt.Sprintf("%s (%s) / iwinfo", label, ap.IP)
+	via := "iwinfo"
+	if ap.Source == APSourceDeco {
+		via = "Deco"
 	}
-	return label + " / iwinfo"
+	if ap.IP != "" {
+		return fmt.Sprintf("%s (%s) / %s", label, ap.IP, via)
+	}
+	return label + " / " + via
 }
 
 // APByMAC looks up an AP node by MAC address (case-insensitive).

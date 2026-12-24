@@ -33,11 +33,32 @@ A synthetic template is provided in [site.example.json](site.example.json). Real
 - `apNodes[]`: Managed APs and Mesh satellites.
   - `id`, `name`, `model`, `ip`, `mac`, `isMesh`, `location`
   - `sshHost`, `sshUser`, `sshKeyPath`: SSH coordinates used for radio telemetry on the primary AP (Xiaomi firmware: `trafficd`, `iwinfo`). Without `sshKeyPath` the AP is not polled.
+  - `source`, `passwordFile`: read the primary AP through another interface than SSH, see [TP-Link Deco](#tp-link-deco).
   - `radioMacPrefix`: Lowercase substring identifying BSSIDs belonging to this AP.
   - `uplinkNode`, `uplinkBand`, `uplinkSsid`: Topology edge metadata.
   - `radios[]`: Maps wireless interface names (`ifname` exact match or `ifnamePrefix` prefix match) to `uplinkNode`, `band` (`5g` / `2.4g` / `iot`), and `ssid`.
 - `infraMacs[]`: Additional infrastructure device MACs excluded from regular client controls.
 - `infraMacMasks[][2]`: `[mask, expected]` 6-byte MAC bitmask pairs identifying multi-BSSID AP radios.
+
+#### TP-Link Deco
+
+Set `"source": "deco"` on the first non-mesh entry and restart the agent to read a Deco mesh through the web API of its main unit. The SSH fields and `radios` are ignored.
+
+```json
+"apNodes": [
+  { "id": "deco-main", "name": "Deco A", "model": "Deco X60", "ip": "192.0.2.11", "mac": "02:00:00:00:01:01",
+    "source": "deco", "passwordFile": "/path/to/dataDir/deco.key" },
+  { "id": "deco-b", "name": "Deco B", "model": "Deco X60", "ip": "192.0.2.12", "mac": "02:00:00:00:01:02", "isMesh": true }
+]
+```
+
+- **Main unit**: `ip` must be the main unit, since a satellite only lists its own clients. Give it a fixed address. Traffic to it is plain HTTP with the encryption of the Deco web page on top; units that redirect to HTTPS are not supported.
+- **Satellites**: list every unit with its `ip` and `mac`. Clients of a unit that is missing here show no AP, and the unit itself is treated as an ordinary device. Leave `uplinkNode`, `uplinkBand` and `uplinkSsid` out to show the measured backhaul.
+- **`passwordFile`**: a file that holds only the owner password of the TP-Link account. A manager account can't sign in. Create it with `umask 077` so the password never sits in a readable file; the agent refuses anything that group or others can access. A name ending in `.key` also keeps it out of the file browser and out of git.
+- **One owner session**: Deco allows a single owner session. The agent signs in once and keeps the session. Signing in to the Deco app as owner ends it, and the agent then waits 3 minutes before it signs in again, which in turn signs the app out. If it loses the session again within 10 minutes, the wait doubles, up to 24 minutes. For everyday use of the app, add a manager account.
+- **Polling**: the next read starts 10 to 30 seconds after the last one finished, later when the mesh answers slowly, so live rates lag behind those of the gateway.
+- **While waiting**, devices keep the AP and band last seen, for up to an hour, without the AP's live rates. A refused password is not tried again until the file changes, because Deco locks the login after repeated failures.
+- **Not reported by Deco**: signal, SNR, link rate, connection time and traffic totals per client, SSID, channel, noise and neighbors. These stay empty, and the floor plan walk test is refused. Roaming events need an SSID and are not recorded either.
 
 ### 4. Floorplan Room Presence (`roomPresence`)
 

@@ -218,11 +218,13 @@ export function OverviewClientsSection({
     { key: "bad", count: criticalWifiCount, cls: "bg-[var(--u5-bad)]" },
   ].filter((seg) => seg.count > 0);
   const bandStatusCls =
-    criticalWifiCount > 0
-      ? "text-[var(--u5-bad)]"
-      : weakWifiCount > 0
-        ? "text-[var(--u5-warn)]"
-        : "text-[var(--u5-ok)]";
+    measuredWifiCount === 0
+      ? "text-[var(--u5-ink-3)]"
+      : criticalWifiCount > 0
+        ? "text-[var(--u5-bad)]"
+        : weakWifiCount > 0
+          ? "text-[var(--u5-warn)]"
+          : "text-[var(--u5-ok)]";
   const bandStatusText =
     measuredWifiCount === 0
       ? tr("{0} 暂无采样", wifiBand)
