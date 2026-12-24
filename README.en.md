@@ -52,7 +52,7 @@ Rates, traffic, limits and proxying happen on the gateway and don't involve the 
 | --- | --- |
 | Architecture | x86-64 only. The chassis pictures show the gateway above |
 | System | OpenWrt with fw4 (nftables) and cgroup v2, and `curl` installed |
-| Network | WAN is PPPoE on `eth0` (`pppoe-wan`), LAN is `br-lan` |
+| Network | WAN telemetry uses netifd’s `wan` interface (PPPoE, DHCP or static IPv4), LAN is `br-lan` |
 | Time zone | Daily totals and schedules use UTC+8 |
 | HTTPS | The included Caddy setup needs a domain on Cloudflare |
 | Optional | Docker, Mihomo (Nikki), Home Assistant, a Xiaomi AP with SSH unlocked |

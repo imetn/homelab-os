@@ -48,7 +48,7 @@ export function mergeLiveTelemetry(
   const sampledAt = finiteNum(live?.timestamp) ?? Date.now();
   const rawPorts = Array.isArray(live?.ports) ? live.ports : [];
   const wanPort = rawPorts.find(
-    (p) => p && typeof p === "object" && typeof p.id === "string" && p.id.toLowerCase() === "eth0"
+    (p) => p?.wan === true && typeof p.id === "string" && p.id.trim() !== ""
   );
   const downMbps = wanPort && wanPort.ratesValid !== false ? finiteNum(wanPort.rxMbps) : undefined;
   const upMbps = wanPort && wanPort.ratesValid !== false ? finiteNum(wanPort.txMbps) : undefined;
@@ -64,11 +64,10 @@ export function mergeLiveTelemetry(
 
   const wanOnline = sys.wanOnline === true;
   const wanIpStr = typeof sys.wanIp === "string" && sys.wanIp ? sys.wanIp : undefined;
-  const wanLabel = wanIpStr
-    ? `WAN (PPPoE) / ${wanIpStr}`
-    : wanOnline
-      ? tr("WAN (PPPoE) (在线)")
-      : tr("WAN 未拨号");
+  const protocol = cleanStr(sys.wanProto);
+  const protocolLabel = protocol === "pppoe" ? "PPPoE" : protocol.toUpperCase();
+  const uplink = protocolLabel ? `WAN (${protocolLabel})` : "WAN";
+  const wanLabel = wanIpStr ? `${uplink} / ${wanIpStr}` : uplink;
 
   const tailscaleRaw =
     live?.tailscale && typeof live.tailscale === "object" && !Array.isArray(live.tailscale)
@@ -110,7 +109,7 @@ export function mergeLiveTelemetry(
     ispDisplay: typeof sys.wanIsp === "string" && sys.wanIsp ? sys.wanIsp : undefined,
     ispAsn: typeof sys.wanAsn === "string" && sys.wanAsn ? sys.wanAsn : undefined,
     ispCarrierId: sys.wanCarrierId || undefined,
-    publicState: wanIpStr ? (tr("PPPoE 已拨号 / 桥接直通")) : (tr("WAN 未拨号")),
+    publicState: wanOnline ? uplink : tr("WAN 未连接"),
   };
   const nextRouter = reuseObjectIfEqual(base.router, nextRouterRaw, 4);
 

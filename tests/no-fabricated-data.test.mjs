@@ -158,3 +158,21 @@ test("unmeasured proxy/mihomo/docker/tailscale/history/AP fields stay undefined 
   assert.equal(fmtBpsRate(undefined, "—"), "—");
   assert.equal(formatMbps(Number.NaN), "—");
 });
+
+test("WAN rates and port roles follow netifd, including DHCP on eth1", () => {
+  const ports = [
+    { id: "eth0", status: "up-1g", rxMbps: 81, txMbps: 30, ratesValid: true },
+    { id: "eth1", status: "up-1g", rxMbps: 12, txMbps: 3, ratesValid: true, wan: true },
+  ];
+  const live = mergeLiveTelemetry(createLiveBaseSnapshot(), {
+    system: { wanOnline: true, wanProto: "dhcp", wanIp: "192.0.2.4" },
+    ports,
+  });
+  assert.equal(live.router.wan1DownMbps, 12);
+  assert.equal(live.router.wan1UpMbps, 3);
+  assert.equal(live.router.ispName, "WAN (DHCP) / 192.0.2.4");
+  assert.equal(live.ports[0].role, "LAN");
+  assert.equal(live.ports[1].label, "ETH1 / WAN");
+  const offline = mergeLiveTelemetry(live, { system: {}, ports: [ports[0]] });
+  assert.equal(offline.router.wan1DownMbps, undefined);
+});

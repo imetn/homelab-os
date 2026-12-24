@@ -122,7 +122,7 @@ export function PortInspector({
         <strong>{p?.label ?? id}</strong>
         {p && (
           <>
-            <span className="bk-wide">{id === "ETH0" ? tr("PPPoE 上联") : p.vlanLabel}</span>
+            <span className="bk-wide">{p.vlanLabel}</span>
             <span className="bk-wide" title={isUp(p) ? [p.speedMbps + " Mbps", p.duplex].filter(Boolean).join(" / ") : undefined}>{link}</span>
             <span className="bk-wide">CRC {p.crcErrors}</span>
           </>
@@ -157,7 +157,7 @@ export function PortInspector({
       </div>
       {p && (
         <div className="bk-compact bk-port-stats">
-          <span>{p.id === "ETH0" ? tr("PPPoE 上联") : p.vlanLabel}</span>
+          <span>{p.vlanLabel}</span>
           <span>{link}</span>
           <span>CRC {p.crcErrors}</span>
           {isUp(p) && <span className="bk-port-rates"><Rates port={p} />{p.ratesValid && <span>Mbps</span>}</span>}

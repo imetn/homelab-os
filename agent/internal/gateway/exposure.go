@@ -275,10 +275,10 @@ func parseNftRuleset(data []byte) (map[string]*nftChain, []*nftChain, map[string
 	return chains, roots, ifSets, known
 }
 
-func matchWANInterface(line string, c *nftChain, ifSets map[string][]string) (skip, unknown bool) {
+func matchWANInterface(line, wanDevice string, c *nftChain, ifSets map[string][]string) (skip, unknown bool) {
 	if m := nftIIF.FindStringSubmatch(line); m != nil {
 		for _, pattern := range strings.FieldsFunc(m[1], func(r rune) bool { return r == ',' || r == '{' || r == '}' || r == ' ' || r == '"' }) {
-			if ok, _ := path.Match(pattern, "pppoe-wan"); ok {
+			if ok, _ := path.Match(pattern, wanDevice); ok {
 				return false, false
 			}
 		}
@@ -290,7 +290,7 @@ func matchWANInterface(line string, c *nftChain, ifSets map[string][]string) (sk
 			return true, true
 		}
 		for _, pattern := range members {
-			if hit, _ := path.Match(pattern, "pppoe-wan"); hit {
+			if hit, _ := path.Match(pattern, wanDevice); hit {
 				return false, false
 			}
 		}
@@ -298,7 +298,7 @@ func matchWANInterface(line string, c *nftChain, ifSets map[string][]string) (sk
 	}
 	if m := nftIIFNot.FindStringSubmatch(line); m != nil {
 		// A negated single interface applies to WAN unless it names WAN.
-		if hit, _ := path.Match(m[1], "pppoe-wan"); hit {
+		if hit, _ := path.Match(m[1], wanDevice); hit {
 			return true, false
 		}
 		return false, false
@@ -313,7 +313,10 @@ func matchWANInterface(line string, c *nftChain, ifSets map[string][]string) (sk
 // KernelExposure traverses from an actual base hook. LAN reflection, output NAT
 // and unreferenced chains do not establish a WAN entry. A qualified jump cannot
 // prove an exact match.
-func KernelExposure(data []byte) ([]ExposureEntry, bool) {
+func KernelExposure(data []byte, wanDevice string) ([]ExposureEntry, bool) {
+	if wanDevice == "" {
+		return nil, false
+	}
 	chains, roots, ifSets, known := parseNftRuleset(data)
 	type visit struct {
 		c          *nftChain
@@ -334,7 +337,7 @@ func KernelExposure(data []byte) ([]ExposureEntry, bool) {
 		}
 		seen[v] = true
 		for _, line := range v.c.lines {
-			skip, unk := matchWANInterface(line, v.c, ifSets)
+			skip, unk := matchWANInterface(line, wanDevice, v.c, ifSets)
 			if unk {
 				known = false
 			}
@@ -448,7 +451,10 @@ func CollectExposure(ctx context.Context, deps ExposureDeps) ExposureView {
 	var kernel []ExposureEntry
 	var complete bool
 	if nerr == nil {
-		kernel, complete = KernelExposure(data)
+		raw, statusErr := deps.RunCmd(ctx, "ubus", "call", "network.interface.wan", "status")
+		if statusErr == nil {
+			kernel, complete = KernelExposure(data, ParseWANStatus(raw).L3Device)
+		}
 	}
 	out := MergeExposure(rules, kernel, map[string]bool{"static": err == nil, "upnp": leases.Known, "kernel": complete})
 	if deps.Clients.Mu != nil && deps.Clients.IPToName != nil {

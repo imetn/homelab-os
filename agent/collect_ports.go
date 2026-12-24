@@ -1,12 +1,15 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
+
+	gw "homelab-agent/internal/gateway"
 )
 
 type rawPortRead struct {
@@ -24,11 +27,20 @@ type rawPortRead struct {
 	sampleAt time.Time
 }
 
-func readSysfsPorts() ([]rawPortRead, map[string]bool) {
+func readSysfsPorts(wanPort string) ([]rawPortRead, map[string]bool) {
 	reads := make([]rawPortRead, 0, 6)
 	present := make(map[string]bool, 6)
+	names := make([]string, 0, 7)
 	for i := 0; i < 6; i++ {
-		name := fmt.Sprintf("eth%d", i)
+		names = append(names, fmt.Sprintf("eth%d", i))
+	}
+	if regexpIface(wanPort) && wanPort != "." && wanPort != ".." {
+		names = append(names, wanPort)
+	}
+	for _, name := range names {
+		if present[name] {
+			continue
+		}
 		base := filepath.Join("/sys/class/net", name)
 		if _, err := os.Stat(base); err != nil {
 			continue
@@ -66,11 +78,13 @@ func readSysfsPorts() ([]rawPortRead, map[string]bool) {
 
 func (a *Agent) samplePortsNow() {
 	// Read all /sys/class/net files completely OUTSIDE domain locks so slow NIC/sysfs calls never block telemetry.
-	reads, present := readSysfsPorts()
-	applyPortReads(a, reads, present, time.Now())
+	wan := gw.ReadWANStatus(context.Background())
+	reads, present := readSysfsPorts(wan.Port())
+	applyPortReads(a, reads, present, time.Now(), wan)
 }
 
-func applyPortReads(a *Agent, reads []rawPortRead, present map[string]bool, now time.Time) {
+func applyPortReads(a *Agent, reads []rawPortRead, present map[string]bool, now time.Time, wan gw.WANStatus) {
+	wanPort := wan.Port()
 	ports := make([]PortTelemetry, 0, len(reads))
 	histSamples := make([]portSampleInput, 0, len(reads))
 
@@ -81,7 +95,14 @@ func applyPortReads(a *Agent, reads []rawPortRead, present map[string]bool, now 
 			delete(a.rates.prevPortSamples, k)
 		}
 	}
-	if !present["eth0"] {
+	if a.rates.wanPort != wanPort {
+		if a.rates.wanPort != "" {
+			a.rates.wanRates = nil
+		}
+		a.rates.wanPort = wanPort
+		delete(a.rates.prevPortSamples, wanPort)
+	}
+	if !present[wanPort] {
 		a.rates.wanRatePending = true
 	}
 	for _, rd := range reads {
@@ -92,7 +113,7 @@ func applyPortReads(a *Agent, reads []rawPortRead, present map[string]bool, now 
 		if linkUp {
 			if prev, ok := a.rates.prevPortSamples[rd.name]; ok {
 				dt := rd.sampleAt.Sub(prev.ts).Seconds()
-				if rd.name == "eth0" {
+				if rd.name == wanPort {
 					if dt > 0.2 && prev.rxValid && prev.txValid && rd.rxOK && rd.txOK {
 						nextRates := appendRate(a.rates.wanRates, rd.sampleAt, dt, rd.txB, rd.rxB, prev.txB, prev.rxB)
 						a.rates.wanRates = nextRates
@@ -115,7 +136,7 @@ func applyPortReads(a *Agent, reads []rawPortRead, present map[string]bool, now 
 					rxMbps = round3(float64(rxDelta) * 8.0 / 1e6 / dt)
 					txMbps = round3(float64(txDelta) * 8.0 / 1e6 / dt)
 				}
-			} else if rd.name == "eth0" {
+			} else if rd.name == wanPort {
 				// First sample after startup, disconnect, or vanish establishes baseline only.
 				a.rates.wanRatePending = true
 			}
@@ -133,7 +154,7 @@ func applyPortReads(a *Agent, reads []rawPortRead, present map[string]bool, now 
 		} else {
 			// Link down: drop baseline so no rates are reported while down and reconnection re-baselines cleanly
 			delete(a.rates.prevPortSamples, rd.name)
-			if rd.name == "eth0" {
+			if rd.name == wanPort {
 				a.rates.wanRatePending = true
 			}
 		}
@@ -162,6 +183,7 @@ func applyPortReads(a *Agent, reads []rawPortRead, present map[string]bool, now 
 		}
 		ports = append(ports, PortTelemetry{
 			ID:         rd.name,
+			WAN:        rd.name == wanPort,
 			Status:     status,
 			SpeedMbps:  speedPtr,
 			Duplex:     rd.duplex,
@@ -189,6 +211,7 @@ func applyPortReads(a *Agent, reads []rawPortRead, present map[string]bool, now 
 
 	a.cache.mu.Lock()
 	a.cache.cachedPorts = ports
+	a.cache.cachedWAN = wan
 	a.cache.mu.Unlock()
 
 	if a.sub.portHistory != nil {
