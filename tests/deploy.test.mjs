@@ -30,13 +30,15 @@ const newAgent = `#!/bin/sh
 [ "$1" = --session-token ] && [ -s "$2" ] || exit 1
 echo fixture-token`;
 
-for (const scenario of ["ok", "no-auth", "custom-port", "first-install", "bad-port", "first-install-failed", "partial-failed", "partial-update", "stop-failed", "pending", "precutover", "no-rescue", "guard-stalled", "guard-failed", "stalled", "unlimited", "wrong-version"]) {
+for (const scenario of ["ok", "no-auth", "custom-port", "first-install", "bad-port", "first-install-failed", "partial-failed", "partial-update", "stop-failed", "pending", "precutover", "no-rescue", "guard-stalled", "guard-failed", "stalled", "unlimited", "wrong-version", "arm64", "arm64-stalled"]) {
   test("gateway release gate, " + scenario, t => {
     const dir = mkdtempSync(join(tmpdir(), "hl-switch-"));
     t.after(() => rmSync(dir, { force:true, recursive:true }));
     const put = (name,value) => writeFileSync(join(dir,name), value);
     const get = name => readFileSync(join(dir,name),"utf8");
     const stage = ".release.fixture";
+    const arch = scenario.startsWith("arm64") ? "arm64" : "amd64";
+    const stalled = ["stalled","arm64-stalled"].includes(scenario);
     for (const path of ["app/dist","bin","proc/42","proc/43","guard","budget","app/"+stage+"/dist","app/"+stage+"/deploy/bin"]) {
       mkdirSync(join(dir,path),{recursive:true});
     }
@@ -56,7 +58,7 @@ for (const scenario of ["ok", "no-auth", "custom-port", "first-install", "bad-po
       }
     }
     put("app/"+stage+"/dist/index.html","new-ui");
-    put("app/"+stage+"/deploy/bin/homelab-agent-linux-amd64",newAgent);
+    put("app/"+stage+"/deploy/bin/homelab-agent-linux-"+arch,newAgent);
     put("app/site.json",JSON.stringify({ gatewayIp:"192.0.2.1" }));
     if (scenario!=="no-auth") put("app/auth.json","{}");
     put("app/"+stage+"/deploy/homelab-guardian.init","#!/bin/sh\nexit 0\n");
@@ -68,7 +70,7 @@ for (const scenario of ["ok", "no-auth", "custom-port", "first-install", "bad-po
     put("alive","100 ok");
     put("proc/43/exe",newAgent);
     put("proc/42/cgroup","0::/homelab-agent\n");
-    linkSync(join(dir,"app/"+stage+"/deploy/bin/homelab-agent-linux-amd64"), join(dir,"proc/42/exe"));
+    linkSync(join(dir,"app/"+stage+"/deploy/bin/homelab-agent-linux-"+arch), join(dir,"proc/42/exe"));
     const limits={"cpu.max":goBudget("cpu.max"),"cpu.weight":goBudget("cpu.weight"),"memory.max":scenario==="unlimited"||["first-install-failed","partial-failed","stop-failed"].includes(scenario)?"max":goBudget("memory.max"),"memory.high":goBudget("memory.high"),"memory.oom.group":goBudget("memory.oom.group"),"pids.max":goBudget("pids.max")};
     for (const [key,value] of Object.entries(limits)) put("budget/"+key,value);
     const mock = `
@@ -100,16 +102,16 @@ for (const scenario of ["ok", "no-auth", "custom-port", "first-install", "bad-po
           if [ "$CASE" = wrong-version ]; then echo 4.0.3; else echo 5.0.0; fi
         elif [ -f "$QA/advanced" ]; then
           echo 9000
-          if [ "$CASE" = stalled ]; then echo 4000; else echo 8000; fi
+          if [ "$STALLED" = yes ]; then echo 4000; else echo 8000; fi
         else echo 5000; echo 4000; fi
       }
       sha256sum(){ shasum -a 256 "$@"; }
     `;
     const hash = createHash("sha256").update(newAgent).digest("hex");
-    const res = spawnSync("/bin/sh",["-se","--",stage,hash,"5.0.0",["precutover","partial-failed","stop-failed"].includes(scenario)||first?"precutover":"routine"], {
-      cwd:dir,env:{QA:dir,CASE:scenario,PATH:process.env.PATH},input:mock+script+"\n",encoding:"utf8",timeout:8000
+    const res = spawnSync("/bin/sh",["-se","--",stage,hash,"5.0.0",["precutover","partial-failed","stop-failed"].includes(scenario)||first?"precutover":"routine",...(arch==="arm64"?[join(dir,"app"),arch]:[])], {
+      cwd:dir,env:{QA:dir,CASE:scenario,STALLED:stalled?"yes":"no",PATH:process.env.PATH},input:mock+script+"\n",encoding:"utf8",timeout:8000
     });
-    const ok = ["ok","precutover","custom-port","bad-port","first-install"].includes(scenario);
+    const ok = ["ok","precutover","custom-port","bad-port","first-install","arm64"].includes(scenario);
     assert.equal(get("transaction.lock"),"locked\n");
     const guardGone = ["first-install-failed","partial-failed","partial-update"].includes(scenario);
     assert.equal(existsSync(join(dir,"bin/homelab-guard")),!guardGone);
@@ -166,13 +168,43 @@ test("installation does not enable the agent before it is verified", () => {
 
 test("installation names what the gateway lacks before touching it", () => {
   const path = new URL("../deploy/deploy-from-mac.sh", import.meta.url).pathname;
-  const run = (arch, missing) => spawnSync("/bin/bash", ["-c", `source "$1" gateway.example --init
-    ssh(){ shift; uname(){ echo ${arch}; }; command(){ [ "$2" != "${missing}" ]; }; eval "$*"; }
-    initialize_gateway`, "check", path], { env:{ PATH:"/usr/bin:/bin" }, encoding:"utf8", timeout:5000 });
-  for (const [arch, missing, message] of [["aarch64","",/x86-64, the gateway is aarch64/],["x86_64","curl",/Install curl on the gateway first/],["x86_64","",/Mount your data disk/]]) {
-    const res = run(arch, missing);
+  // An existing data disk and site.json are only pretended where a case needs to get past them.
+  const run = (machine, missing, controllers) => spawnSync("/bin/bash", ["-c", `source "$1" gateway.example --init
+    ssh(){ shift; ( uname(){ echo ${machine}; }; command(){ [ "$2" != "${missing}" ]; }
+      if [ -n "${controllers ?? ""}" ]; then
+        test(){ :; }; jsonfilter(){ echo /mnt/nvme-docker/apps/hl-home; }
+        grep(){ case "$*" in *subtree_control) echo "${controllers}" | env grep "$1" "$2";; esac; }
+        mkdir(){ echo "passed the checks" >&2; exit 1; }
+      fi
+      eval "$(echo "$*" | sed "s#< '[^']*'##")" ); }
+    detect_architecture && initialize_gateway`, "check", path], { env:{ PATH:"/usr/bin:/bin" }, encoding:"utf8", timeout:5000 });
+  for (const [machine, missing, message, controllers] of [
+    ["armv7l","",/Only x86-64 and arm64 gateways are supported, this one is armv7l/],
+    ["x86_64","curl",/Install curl on the gateway first/],["aarch64","curl",/Install curl on the gateway first/],
+    ["x86_64","",/Mount your data disk/],["aarch64","",/Mount your data disk/],
+    // A Raspberry Pi kernel without the memory controller. x86-64 installs as before.
+    ["aarch64","",/Turn on the cgroup controller memory first/,"cpuset cpu io pids"],
+    ["aarch64","",/passed the checks/,"cpuset cpu io memory pids"],["x86_64","",/passed the checks/,"cpuset"],
+  ]) {
+    const res = run(machine, missing, controllers);
     assert.notEqual(res.status, 0);
     assert.match(res.stderr, message);
+  }
+});
+
+test("the gateway gets a build for its own processor", () => {
+  const path = new URL("../deploy/deploy-from-mac.sh", import.meta.url).pathname;
+  const run = machine => spawnSync("/bin/bash", ["-c", `source "$1" gateway.example
+    ssh(){ [ "$*" = "root@gateway.example uname -m" ] || return 1; ${machine ? `echo ${machine}` : "return 255"}; }
+    pnpm(){ :; }; mkdir(){ :; }; go(){ [ "$1" != build ] || echo "$GOOS $GOARCH $*"; }
+    detect_architecture && build_gateway`, "check", path], { env:{ PATH:"/usr/bin:/bin" }, encoding:"utf8", timeout:5000 });
+  assert.match(run("x86_64").stdout, /^linux amd64 build .*\/deploy\/bin\/homelab-agent-linux-amd64 \.\n$/);
+  assert.match(run("aarch64").stdout, /^linux arm64 build .*\/deploy\/bin\/homelab-agent-linux-arm64 \.\n$/);
+  // An unknown processor or a failed connection never falls back to the x86-64 build.
+  for (const machine of ["riscv64",""]) {
+    const res = run(machine);
+    assert.notEqual(res.status, 0);
+    assert.equal(res.stdout, "");
   }
 });
 

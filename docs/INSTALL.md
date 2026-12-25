@@ -31,4 +31,24 @@
    docker compose up -d caddy-tls
    ```
 
+脚本会读取网关的 CPU 架构，自动构建 x86-64 或 arm64 版本。
+
 更新时运行 `./deploy/deploy-from-mac.sh <网关>`：先测试和构建，新版本检查不通过就换回旧版本。想装到别的目录，每次运行都要设置 `HL_APP_DIR` 和 `HL_DATA_MOUNT`。
+
+## arm64 网关
+
+控制台的两个服务都要有 cgroup v2 的 `cpu`、`memory`、`pids` 限制才会启动，缺少时脚本在安装前就会停下。先在网关上检查：
+
+```sh
+cat /sys/fs/cgroup/cgroup.controllers       # 内核提供的
+cat /sys/fs/cgroup/cgroup.subtree_control   # 已经打开的
+```
+
+1. 第一行没有 `memory`：树莓派内核默认关闭它。在 `/boot/cmdline.txt` 那一行的末尾加上 `cgroup_enable=memory`（不要换行），再重启网关。重启会断网，改之前先备份这个文件。
+2. 第二行缺少某一项：运行下面的命令，并把它写进 `/etc/rc.local` 的 `exit 0` 之前，重启后才会继续有效。
+
+   ```sh
+   echo "+cpu +memory +pids" > /sys/fs/cgroup/cgroup.subtree_control
+   ```
+
+网口名称是固定的：`eth0` 算作 WAN。OpenWrt 在树莓派 4B 上默认把 `eth0` 用作 LAN，这时控制台显示的 WAN 数据不对。

@@ -50,7 +50,7 @@
 
 | | |
 | --- | --- |
-| 架构 | 只支持 x86-64。机箱图按上面那台网关绘制 |
+| 架构 | x86-64，或 arm64（如树莓派 4B，只在模拟环境装过，[先看安装说明](docs/INSTALL.md#arm64-网关)）。机箱图按上面那台网关绘制 |
 | 系统 | OpenWrt，fw4（nftables），cgroup v2，并装好 `curl` |
 | 网络 | WAN 为 `eth0` 上的 PPPoE（`pppoe-wan`），LAN 为 `br-lan` |
 | 时区 | 每日统计和排期用北京时间 |

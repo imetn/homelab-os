@@ -31,4 +31,24 @@ You need Go 1.26, Node.js 26, pnpm and python3 on your computer, and SSH key acc
    docker compose up -d caddy-tls
    ```
 
+The script reads the CPU architecture of the gateway and builds for x86-64 or arm64.
+
 To update, run `./deploy/deploy-from-mac.sh <gateway>`. It tests and builds first, and puts the old version back if the new one fails its checks. To use another directory, set `HL_APP_DIR` and `HL_DATA_MOUNT` on every run.
+
+## arm64 gateways
+
+Both services of the console only start with the cgroup v2 limits `cpu`, `memory` and `pids`. Without them the script stops before it installs anything. Check on the gateway first:
+
+```sh
+cat /sys/fs/cgroup/cgroup.controllers       # offered by the kernel
+cat /sys/fs/cgroup/cgroup.subtree_control   # turned on
+```
+
+1. No `memory` in the first line: Raspberry Pi kernels turn it off by default. Add `cgroup_enable=memory` to the end of the line in `/boot/cmdline.txt`, without a line break, and reboot the gateway. The reboot cuts the network, so back up this file before you change it.
+2. Something missing in the second line: run the command below. Also put it before `exit 0` in `/etc/rc.local`, or it is gone after a reboot.
+
+   ```sh
+   echo "+cpu +memory +pids" > /sys/fs/cgroup/cgroup.subtree_control
+   ```
+
+Port names are fixed: `eth0` counts as WAN. OpenWrt uses `eth0` as LAN on a Raspberry Pi 4B by default, and then the WAN figures of the console are wrong.
