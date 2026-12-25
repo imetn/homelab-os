@@ -50,7 +50,7 @@ Rates, traffic, limits and proxying happen on the gateway and don't involve the 
 
 | | |
 | --- | --- |
-| Architecture | x86-64 only. The chassis pictures show the gateway above |
+| Architecture | x86-64, or arm64 such as a Raspberry Pi 4B (only installed in emulation, [read this first](docs/INSTALL.en.md#arm64-gateways)). The chassis pictures show the gateway above |
 | System | OpenWrt with fw4 (nftables) and cgroup v2, and `curl` installed |
 | Network | WAN is PPPoE on `eth0` (`pppoe-wan`), LAN is `br-lan` |
 | Time zone | Daily totals and schedules use UTC+8 |
