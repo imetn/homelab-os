@@ -416,6 +416,8 @@ export function ClientDetailView({
             nameButton={nameButton}
             modalTab={modalTab}
             tpWindow={tpWindow}
+            windowUpGb={winUpGb}
+            windowDownGb={winDownGb}
             onStartEditAlias={onStartEditAlias}
             onCloseClient={onCloseClient}
             onToggleFixedIp={onToggleFixedIp}
@@ -435,6 +437,8 @@ export function ClientDetailView({
             nameButton={nameButton}
             modalTab={modalTab}
             tpWindow={tpWindow}
+            windowUpGb={winUpGb}
+            windowDownGb={winDownGb}
             onCloseClient={onCloseClient}
             onOpenFlows={onOpenFlows}
             onOpenTimeline={onOpenTimeline}

@@ -122,6 +122,11 @@ export function UniFiShell({
   const compact = useCompactLayout();
   const shellTelemetry = useShellTelemetry();
   const [scrollCollapsed, setDockCollapsed] = useState(false);
+  const [railTip, setRailTip] = useState<{ label: string; top: number } | null>(null);
+  const showRailTip = (label: string, el: HTMLElement) => {
+    const r = el.getBoundingClientRect();
+    setRailTip({ label, top: r.top + r.height / 2 });
+  };
   const activeDockId: V5Module = MOBILE_DOCK_TABS.some((tab) => tab.id === activeModule)
     ? activeModule
     : "console";
@@ -309,7 +314,7 @@ export function UniFiShell({
       {/* ==================== SHELL BODY (Desktop 50px Left Rail + Fluid Main Workspace) ==================== */}
       <div className={`flex w-full ${compact ? "min-h-dvh" : "min-h-0 flex-1 overflow-hidden"}`}>
         {!compact && (
-        <aside className="u5-rail hidden md:flex" aria-label={tr("主导航")}>
+        <aside className="u5-rail hidden md:flex" aria-label={tr("主导航")} onMouseLeave={() => setRailTip(null)}>
           {RAIL_PRIMARY.map((item) => {
             const Icon = item.icon;
             const on = activeModule === item.id;
@@ -317,8 +322,13 @@ export function UniFiShell({
               <button
                 key={item.id}
                 type="button"
-                onClick={() => onSelectModule(item.id)}
-                title={item.label}
+                onClick={() => {
+                  setRailTip(null);
+                  onSelectModule(item.id);
+                }}
+                onMouseEnter={(e) => showRailTip(item.label, e.currentTarget)}
+                onFocus={(e) => showRailTip(item.label, e.currentTarget)}
+                onBlur={() => setRailTip(null)}
                 aria-label={item.label}
                 aria-current={on ? "page" : undefined}
                 className={`u5-rail-btn ${on ? "on" : ""}`}
@@ -337,8 +347,13 @@ export function UniFiShell({
               <button
                 key={item.id}
                 type="button"
-                onClick={() => onSelectModule(item.id)}
-                title={item.label}
+                onClick={() => {
+                  setRailTip(null);
+                  onSelectModule(item.id);
+                }}
+                onMouseEnter={(e) => showRailTip(item.label, e.currentTarget)}
+                onFocus={(e) => showRailTip(item.label, e.currentTarget)}
+                onBlur={() => setRailTip(null)}
                 aria-label={item.label}
                 aria-current={on ? "page" : undefined}
                 className={`u5-rail-btn ${on ? "on" : ""}`}
@@ -352,8 +367,13 @@ export function UniFiShell({
 
           <button
             type="button"
-            onClick={() => onSelectModule("settings")}
-            title={tr("网关设置")}
+            onClick={() => {
+              setRailTip(null);
+              onSelectModule("settings");
+            }}
+            onMouseEnter={(e) => showRailTip(tr("网关设置"), e.currentTarget)}
+            onFocus={(e) => showRailTip(tr("网关设置"), e.currentTarget)}
+            onBlur={() => setRailTip(null)}
             aria-label={tr("网关设置")}
             aria-current={activeModule === "settings" ? "page" : undefined}
             className={`u5-rail-btn ${activeModule === "settings" ? "on" : ""}`}
@@ -361,6 +381,15 @@ export function UniFiShell({
             <IconSettings size={18} strokeWidth={1.75} variant={activeModule === "settings" ? "fill" : "outline"} />
           </button>
         </aside>
+        )}
+        {!compact && railTip && (
+          <div
+            role="tooltip"
+            style={{ top: railTip.top }}
+            className="pointer-events-none fixed left-[56px] z-50 -translate-y-1/2 whitespace-nowrap rounded-[7px] border border-[var(--u5-border)] bg-[var(--u5-surface)] px-2.5 py-1 text-[length:var(--u5-fs-sm)] font-medium text-[var(--u5-ink)] shadow-md"
+          >
+            {railTip.label}
+          </div>
         )}
 
         {compact ? (
