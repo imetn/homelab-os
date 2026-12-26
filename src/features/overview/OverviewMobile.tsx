@@ -1,6 +1,9 @@
 import { tr } from "../../i18n/index.ts";
+import { useMemo, useState } from "react";
 import {
   IconChevronRight as ChevronRight,
+  IconEye as Eye,
+  IconEyeOff as EyeOff,
   IconTimeMachine as TimeMachine,
   IconContainer as Container,
   IconCpu as Cpu,
@@ -24,6 +27,7 @@ import {
 } from "../../components/v5/UniFiPrimitives";
 import { FreshnessBadge, IspHealthBar, type OverviewChartSeries } from "./OverviewWanSection";
 import { MobileActiveClientsSection, type SignalDot } from "./OverviewClientsSection";
+import { maskPublicIp, useMaskWanIp } from "../../lib/privacy";
 
 export interface OverviewMobileProps {
   snap: NetworkSnapshot;
@@ -98,6 +102,53 @@ export function OverviewMobile({
       ? "bg-[var(--u5-ink-3)]"
       : "bg-[var(--u5-ok)] shadow-[0_0_0_3px_var(--u5-ok-soft)]";
 
+  const [selectedWan, setSelectedWan] = useState<string>("all");
+  const [maskWanIp, setMaskWanIp] = useMaskWanIp();
+  const wanLines = snap.router.wanLines ?? [];
+  const isMultiWan = wanLines.length > 1;
+  const activeLine = selectedWan !== "all" ? wanLines.find((w) => w.iface === selectedWan) : undefined;
+
+  const activeSeries = useMemo<OverviewChartSeries>(() => {
+    if (!activeLine) return chartSeries;
+    const raw = (snap.wanLineRates?.[activeLine.iface] ?? []).slice(-360);
+    if (raw.length < 2) {
+      return { down: [activeLine.rxMbps], up: [activeLine.txMbps], labels: [tr("现在")], span: "" };
+    }
+    const fmtTime = (ms?: number) => {
+      if (!ms) return "-";
+      const d = new Date(ms);
+      return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+    };
+    const down = raw.map((r) => (r.down * 8) / 1e6);
+    const up = raw.map((r) => (r.up * 8) / 1e6);
+    const labels =
+      raw.length >= 3
+        ? [fmtTime(raw[0]?.at), fmtTime(raw[Math.floor(raw.length / 2)]?.at), tr("现在")]
+        : [fmtTime(raw[0]?.at), tr("现在")];
+    return { down, up, labels, span: chartSeries.span };
+  }, [activeLine, chartSeries, snap.wanLineRates]);
+
+  const liveUpMbps = activeLine ? activeLine.txMbps : snap.router.wan1UpMbps;
+  const liveDownMbps = activeLine ? activeLine.rxMbps : snap.router.wan1DownMbps;
+
+  const shortIsp = (w: { carrierId?: string; isp?: string }) => {
+    const cid = (w.carrierId || "").toLowerCase();
+    const raw = (w.isp || "").toLowerCase();
+    if (cid === "telecom" || /chinanet|telecom|电信/.test(raw)) return tr("电信");
+    if (cid === "unicom" || /unicom|联通/.test(raw)) return tr("联通");
+    if (cid === "mobile" || /cmcc|mobile|移动/.test(raw)) return tr("移动");
+    return w.isp || "";
+  };
+
+  let peakUp = -1;
+  let peakDown = -1;
+  for (const v of activeSeries.up) if (Number.isFinite(v) && v >= 0 && v > peakUp) peakUp = v;
+  for (const v of activeSeries.down) if (Number.isFinite(v) && v >= 0 && v > peakDown) peakDown = v;
+
+  const vpnName = snap.tailscale.provider || "Tailscale";
+  const vpnNodes = snap.tailscale.nodes ?? [];
+  const vpnOnlineCount = vpnNodes.filter((n) => n.online).length;
+
   return (
     <div className="flex flex-col gap-4 bg-[var(--u5-m-bg)] px-4 pt-2 pb-6">
       <div className="flex items-center justify-between gap-2">
@@ -127,6 +178,14 @@ export function OverviewMobile({
         </div>
 
         <div className="u5-glass-pill">
+          <button
+            type="button"
+            onClick={() => setMaskWanIp(!maskWanIp)}
+            aria-label={maskWanIp ? tr("显示完整公网 IP") : tr("隐藏公网 IP")}
+            className={maskWanIp ? "text-[var(--u5-blue)]" : undefined}
+          >
+            {maskWanIp ? <EyeOff size={17} strokeWidth={1.9} /> : <Eye size={17} strokeWidth={1.9} />}
+          </button>
           <button
             type="button"
             onClick={() => window.dispatchEvent(new CustomEvent("homelab:open-search"))}
@@ -171,41 +230,110 @@ export function OverviewMobile({
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-baseline gap-2">
             <span className="text-[length:var(--u5-fs-lg)] font-semibold text-[var(--u5-ink)]">{tr("网络活动")}</span>
-            <span className="u5-mono text-[length:var(--u5-fs-sm)] text-[var(--u5-ink-3)]">{chartSeries.span || "24H"}</span>
+            <span className="u5-mono text-[length:var(--u5-fs-sm)] text-[var(--u5-ink-3)]">{activeSeries.span || "24H"}</span>
           </div>
           <button type="button" onClick={onOpenProxy} className="inline-flex items-center gap-0.5 text-[length:var(--u5-fs-base)] font-medium text-[var(--u5-blue)]">
             <span>{tr("查看全部")}</span>
           </button>
         </div>
 
+        {isMultiWan && (
+          <div className="flex flex-wrap items-center gap-1 rounded-[var(--u5-r-ctrl)] bg-[var(--u5-subtle)] p-1 text-[length:var(--u5-fs-xs)]">
+            <button
+              type="button"
+              onClick={() => setSelectedWan("all")}
+              className={`flex-1 whitespace-nowrap rounded-[6px] px-2 py-1 font-medium transition ${
+                selectedWan === "all"
+                  ? "bg-[var(--u5-surface)] text-[var(--u5-ink)] shadow-xs"
+                  : "text-[var(--u5-ink-3)]"
+              }`}
+            >
+              {tr("全部 WAN")}
+            </button>
+            {wanLines.map((wl) => (
+              <button
+                key={wl.iface}
+                type="button"
+                onClick={() => setSelectedWan(wl.iface)}
+                className={`flex-1 whitespace-nowrap rounded-[6px] px-2 py-1 font-medium transition ${
+                  selectedWan === wl.iface
+                    ? "bg-[var(--u5-surface)] text-[var(--u5-ink)] shadow-xs"
+                    : "text-[var(--u5-ink-3)]"
+                }`}
+              >
+                {wl.label}
+              </button>
+            ))}
+          </div>
+        )}
+
         <div className="u5-mono flex items-baseline justify-between gap-2">
           <div className="flex items-baseline gap-3.5 text-[length:var(--u5-fs-md)] font-semibold">
-            <span className="text-[var(--rate-up)]">↑ {fmtMbps(snap.router.wan1UpMbps)}</span>
-            <span className="text-[var(--rate-down)]">↓ {fmtMbps(snap.router.wan1DownMbps)}</span>
+            <span className="text-[var(--rate-up)]">↑ {fmtMbps(liveUpMbps)}</span>
+            <span className="text-[var(--rate-down)]">↓ {fmtMbps(liveDownMbps)}</span>
           </div>
           <span className="text-[length:var(--u5-fs-sm)] font-medium text-[var(--u5-ink-2)]">24h {fmtGb(total24hGb)}</span>
         </div>
 
         <DualAreaChart
-          downSeries={chartSeries.down}
-          upSeries={chartSeries.up}
-          xLabels={chartSeries.labels}
+          downSeries={activeSeries.down}
+          upSeries={activeSeries.up}
+          xLabels={activeSeries.labels}
           height={146}
         />
+
+        {(peakUp >= 0 || peakDown >= 0) && (
+          <div className="u5-mono flex items-center justify-between text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">
+            <span>{tr("近期峰值")}</span>
+            <span>
+              {peakUp >= 0 ? `↑ ${fmtMbps(peakUp)}` : ""}
+              {peakUp >= 0 && peakDown >= 0 ? " · " : ""}
+              {peakDown >= 0 ? `↓ ${fmtMbps(peakDown)}` : ""}
+            </span>
+          </div>
+        )}
       </section>
 
       <section className="u5-m-card flex flex-col gap-3 p-4">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[length:var(--u5-fs-lg)] font-semibold text-[var(--u5-ink)]">{tr("ISP 健康")}</span>
-          <span className="u5-mono shrink-0 text-[length:var(--u5-fs-sm)] text-[var(--u5-ink-3)]">{snap.router.wanIp || "—"}</span>
+          <div className="flex items-center gap-2">
+            <IspCarrierLogo carrierId={snap.router.ispCarrierId} size={18} />
+            <span className="text-[length:var(--u5-fs-lg)] font-semibold text-[var(--u5-ink)]">
+              {isMultiWan
+                ? tr("多线宽带 ({0}/{1})", wanLines.filter((w) => w.online).length, wanLines.length)
+                : snap.router.ispDisplay || snap.router.ispName || tr("ISP 健康")}
+            </span>
+          </div>
+          {!isMultiWan && (
+            <span className="u5-mono shrink-0 text-[length:var(--u5-fs-sm)] text-[var(--u5-ink-3)]">
+              {maskPublicIp(snap.router.wanIp, maskWanIp) || "—"}
+            </span>
+          )}
         </div>
 
-        <div className="flex items-center gap-2">
-          <IspCarrierLogo carrierId={snap.router.ispCarrierId} size={18} />
-          <span className="truncate text-[length:var(--u5-fs-base)] font-medium text-[var(--u5-ink)]">
-            {snap.router.ispDisplay || snap.router.ispName}
-          </span>
-        </div>
+        {isMultiWan && (
+          <div className="flex flex-col gap-2 rounded-[var(--u5-r-ctrl)] bg-[var(--u5-subtle)]/60 p-2.5 text-[length:var(--u5-fs-xs)]">
+            {wanLines.map((wl) => {
+              const isp = shortIsp(wl);
+              return (
+                <div key={wl.iface} className="flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <span className={`h-2 w-2 shrink-0 rounded-full ${wl.online ? "bg-[var(--u5-ok)]" : "bg-[var(--u5-bad)]"}`} />
+                    <span className="font-semibold text-[var(--u5-ink)]">{wl.label}</span>
+                    {isp && <span className="text-[var(--u5-ink-3)]">{isp}</span>}
+                    <span className="u5-mono truncate text-[var(--u5-ink-3)]">
+                      {maskPublicIp(wl.ip, maskWanIp) || (wl.online ? "" : tr("离线"))}
+                    </span>
+                  </div>
+                  <div className="u5-mono flex shrink-0 items-center gap-2">
+                    <span className="text-[var(--rate-up)]">↑{fmtMbps(wl.txMbps)}</span>
+                    <span className="text-[var(--rate-down)]">↓{fmtMbps(wl.rxMbps)}</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
 
         <IspHealthBar timeline={snap.ispTimeline} emptyTone="ok" />
 
@@ -276,11 +404,27 @@ export function OverviewMobile({
           </span>
         </button>
         <div className="flex min-h-[48px] items-center justify-between px-4 py-2.5">
-          <span className="text-[var(--u5-ink)]">Tailscale</span>
+          <span className="text-[var(--u5-ink)]">{vpnName}</span>
           <span className={`u5-mono text-[length:var(--u5-fs-base)] ${snap.tailscale.online ? "text-[var(--u5-ok)]" : "text-[var(--u5-ink-3)]"}`}>
-            {snap.tailscale.online ? snap.tailscale.subnet || tr("在线") : tr("离线")}
+            {snap.tailscale.online
+              ? vpnNodes.length > 0
+                ? tr("{0}/{1} 在线", vpnOnlineCount, vpnNodes.length)
+                : snap.tailscale.subnet || tr("在线")
+              : tr("离线")}
           </span>
         </div>
+        {snap.pve?.online && (
+          <button type="button" onClick={onOpenTopology} className="flex min-h-[48px] w-full items-center justify-between px-4 py-2.5 text-left active:bg-[var(--u5-hover)]">
+            <span className="text-[var(--u5-ink)]">PVE · {snap.pve.node.toUpperCase()}</span>
+            <span className="u5-mono inline-flex items-center gap-1.5 text-[length:var(--u5-fs-base)] text-[var(--u5-ink-2)]">
+              <span>
+                {snap.pve.cpuPct.toFixed(1)}% · {snap.pve.memUsedGb.toFixed(1)}/{snap.pve.memTotalGb.toFixed(0)}G
+                {typeof snap.pve.powerW === "number" && snap.pve.powerW > 0 ? ` · ${snap.pve.powerW.toFixed(1)}W` : ""}
+              </span>
+              <ChevronRight size={14} className="text-[var(--u5-ink-3)]" />
+            </span>
+          </button>
+        )}
         <button type="button" onClick={onOpenHardware} className="flex min-h-[48px] w-full items-center justify-between px-4 py-2.5 text-left active:bg-[var(--u5-hover)]">
           <span className="text-[var(--u5-ink)]">{tr("网关负载与温控")}</span>
           <span className="u5-mono inline-flex items-center gap-1.5 text-[length:var(--u5-fs-base)] text-[var(--u5-ink-2)]">

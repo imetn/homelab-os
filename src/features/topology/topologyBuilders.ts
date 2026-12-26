@@ -1,6 +1,7 @@
 import { tr } from "../../i18n/index.ts";
 import type { ApRadioNode, ClientDevice, NetworkSnapshot } from "../../types/network";
 import { phoneTree } from "../../components/observe/topologyLayout";
+import { maskPublicIp } from "../../lib/privacy";
 import {
   buildBuckets,
   formatClientLinkTag,
@@ -20,6 +21,7 @@ interface ApBranchModel {
   rxMbps?: number;
   txMbps?: number;
   isMesh: boolean;
+  isSwitch?: boolean;
 }
 
 interface BucketLayout {
@@ -49,16 +51,18 @@ function partitionByApNodes(
   groupBy: TopologyGroupBy,
 ) {
   const apNodes = snap.apNodes ?? [];
-  if (apNodes.length === 0) {
-    return { apBranches: [] as ApBranchModel[], directBuckets: buildBuckets(wirelessClients, groupBy) };
+  const switchNodes = (snap.switchNodes ?? []).filter((sw) => sw.online);
+  if (apNodes.length === 0 && switchNodes.length === 0) {
+    return { apBranches: [] as ApBranchModel[], directBuckets: buildBuckets(wirelessClients, groupBy), promotedSwitchMacs: new Set<string>() };
   }
 
   const clientsByAp = new Map<string, ClientDevice[]>();
   const unassigned: ClientDevice[] = [];
   const apIds = new Set(apNodes.map((a) => a.id));
+  const swIds = new Set(switchNodes.map((s) => s.id));
 
   for (const c of wirelessClients) {
-    if (c.uplinkNodeId && apIds.has(c.uplinkNodeId)) {
+    if (c.uplinkNodeId && (apIds.has(c.uplinkNodeId) || swIds.has(c.uplinkNodeId))) {
       const list = clientsByAp.get(c.uplinkNodeId) ?? [];
       list.push(c);
       clientsByAp.set(c.uplinkNodeId, list);
@@ -67,21 +71,116 @@ function partitionByApNodes(
     }
   }
 
-  const apBranches: ApBranchModel[] = apNodes.map((ap, idx) => {
-    const clients = clientsByAp.get(ap.id) ?? [];
-    const buckets = buildBuckets(clients, groupBy).map((b) => ({
-      ...b,
-      key: idx === 0 ? b.key : `${ap.id}:${b.key}`,
-    }));
-    const rates = measuredRates(clients);
-    const matchedClient = snap.clients.find(
-      (c) => (ap.mac && c.mac.toLowerCase() === ap.mac.toLowerCase()) || c.id === ap.id,
-    );
-    const isMesh = /mesh|无线/i.test(`${ap.model} ${ap.backhaul}`);
-    return { ap, clientId: matchedClient?.id, clients, buckets, ...rates, isMesh };
-  });
+  const promotedSwitchMacs = new Set<string>();
+  const switchBranches: ApBranchModel[] = [];
+  const childSwitchesByParent = new Map<string, typeof switchNodes>();
+  const attachedChildIds = new Set<string>();
 
-  return { apBranches, directBuckets: buildBuckets(unassigned, groupBy) };
+  if (groupBy === "link") {
+    for (const sw of switchNodes) {
+      if (sw.uplinkNode && swIds.has(sw.uplinkNode) && sw.uplinkNode !== sw.id) {
+        const childClients = clientsByAp.get(sw.id) ?? [];
+        if (childClients.length > 0) {
+          const list = childSwitchesByParent.get(sw.uplinkNode) ?? [];
+          list.push(sw);
+          childSwitchesByParent.set(sw.uplinkNode, list);
+          attachedChildIds.add(sw.id);
+          if (sw.mac) promotedSwitchMacs.add(sw.mac.toLowerCase());
+        }
+      }
+    }
+  }
+
+  for (const sw of switchNodes) {
+    if (attachedChildIds.has(sw.id)) continue;
+    const directClients = (clientsByAp.get(sw.id) ?? []).filter(
+      (c) => !promotedSwitchMacs.has(c.mac.toLowerCase()),
+    );
+    const childSwitches = childSwitchesByParent.get(sw.id) ?? [];
+    const childAllClients = childSwitches.flatMap((csw) => clientsByAp.get(csw.id) ?? []);
+    const allSwClients = [...directClients, ...childAllClients];
+    if (allSwClients.length === 0) continue;
+    if (sw.mac) promotedSwitchMacs.add(sw.mac.toLowerCase());
+
+    const totalRates = measuredRates(allSwClients);
+    const matchedClient = snap.clients.find(
+      (c) => (sw.mac && c.mac.toLowerCase() === sw.mac.toLowerCase()) || c.id === sw.id,
+    );
+
+    const buckets: LivingBucketModel[] = [];
+    if (directClients.length > 0) {
+      const directRates = measuredRates(directClients);
+      buckets.push({
+        key: `${sw.id}:wired`,
+        label: childSwitches.length > 0
+          ? tr("直连端口 ({0})", directClients.length)
+          : tr("交换机有线 ({0})", directClients.length),
+        badge: "ETH",
+        icon: "wired",
+        color: "var(--u5-blue)",
+        clients: directClients,
+        ...directRates,
+      });
+    }
+    for (const csw of childSwitches) {
+      const cClients = clientsByAp.get(csw.id) ?? [];
+      if (cClients.length === 0) continue;
+      const cRates = measuredRates(cClients);
+      buckets.push({
+        key: `${csw.id}:wired`,
+        label: `${csw.name} (${cClients.length})`,
+        badge: csw.uplinkPort ? tr("级联 {0}", csw.uplinkPort) : tr("级联交换机"),
+        icon: "switch",
+        color: "var(--u5-blue)",
+        clients: cClients,
+        ...cRates,
+      });
+    }
+
+    switchBranches.push({
+      ap: {
+        id: sw.id,
+        name: sw.name,
+        model: sw.model || "Managed Switch",
+        location: sw.uplinkPort ? `${sw.location || tr("网管交换机")} · 上联 ${sw.uplinkPort}` : sw.location || tr("网管交换机"),
+        ip: sw.ip || "",
+        mac: sw.mac || "",
+        backhaul: sw.uplinkPort ? `上联 ${sw.uplinkPort}` : "有线",
+        channel5g: "",
+        channel24g: "",
+        clients5g: 0,
+        clients24g: 0,
+        clientsIot: 0,
+        clientsWired: allSwClients.length,
+        online: sw.online,
+      },
+      clientId: matchedClient?.id,
+      clients: allSwClients,
+      buckets,
+      ...totalRates,
+      isMesh: false,
+      isSwitch: true,
+    });
+  }
+
+  const apBranches: ApBranchModel[] = [
+    ...switchBranches,
+    ...apNodes.map((ap, idx) => {
+      const clients = clientsByAp.get(ap.id) ?? [];
+      const buckets = buildBuckets(clients, groupBy).map((b) => ({
+        ...b,
+        key: idx === 0 ? b.key : `${ap.id}:${b.key}`,
+      }));
+      const rates = measuredRates(clients);
+      const matchedClient = snap.clients.find(
+        (c) => (ap.mac && c.mac.toLowerCase() === ap.mac.toLowerCase()) || c.id === ap.id,
+      );
+      const isMesh = /mesh|无线/i.test(`${ap.model} ${ap.backhaul}`);
+      return { ap, clientId: matchedClient?.id, clients, buckets, ...rates, isMesh };
+    }),
+  ];
+
+  return { apBranches, directBuckets: buildBuckets(unassigned, groupBy), promotedSwitchMacs };
 }
 
 function computeTreeLayout(
@@ -196,7 +295,7 @@ function makeApNode(branch: ApBranchModel, x: number, y: number): TopoNode {
     y,
     title: branch.ap.name || branch.ap.id,
     subtitle: branch.ap.location || undefined,
-    kind: branch.isMesh ? "mesh" : "ap",
+    kind: branch.isSwitch ? "network-switch" : branch.isMesh ? "mesh" : "ap",
     rxMbps: branch.rxMbps,
     txMbps: branch.txMbps,
     online: branch.ap.online,
@@ -212,7 +311,7 @@ function makeClientNode(c: ClientDevice, x: number, y: number, withLinkSubtitle:
     x,
     y,
     title: c.alias || c.name,
-    ...(withLinkSubtitle ? { subtitle: formatClientLinkTag(c) } : {}),
+    ...(withLinkSubtitle || c.switchPort ? { subtitle: formatClientLinkTag(c) } : {}),
     kind: c.kind,
     rxMbps: c.rxMbps,
     txMbps: c.txMbps,
@@ -222,7 +321,7 @@ function makeClientNode(c: ClientDevice, x: number, y: number, withLinkSubtitle:
 }
 
 function buildOrientedGraph(input: BuildGraphInput, isVertical: boolean) {
-  const { snap, groupBy, livingGroups, wiredDirect, bedroomClients, onlineCount, collapsed, narrow } = input;
+  const { snap, groupBy, livingGroups, wiredDirect, bedroomClients, onlineCount, collapsed, narrow, maskWanIp } = input;
   const outNodes: TopoNode[] = [];
   const outEdges: TopoEdge[] = [];
   const totalDown = snap.router.wan1DownMbps;
@@ -230,13 +329,16 @@ function buildOrientedGraph(input: BuildGraphInput, isVertical: boolean) {
   const { rxMbps: wiredDown, txMbps: wiredUp } = measuredRates(wiredDirect);
 
   const allWireless = [...livingGroups.flatMap((g) => g.clients), ...bedroomClients];
-  const { apBranches, directBuckets } = partitionByApNodes(snap, allWireless, groupBy);
+  const { apBranches, directBuckets, promotedSwitchMacs } = partitionByApNodes(snap, allWireless, groupBy);
+  const filteredWiredDirect = promotedSwitchMacs.size > 0
+    ? wiredDirect.filter((c) => !promotedSwitchMacs.has(c.mac.toLowerCase()))
+    : wiredDirect;
   const hasAp = apBranches.length > 0;
 
   const padH = narrow ? 32 : 50;
   const ssidGapH = narrow ? 0 : 30;
   const layout = computeTreeLayout(
-    wiredDirect,
+    filteredWiredDirect,
     directBuckets,
     apBranches,
     collapsed,
@@ -283,18 +385,7 @@ function buildOrientedGraph(input: BuildGraphInput, isVertical: boolean) {
     });
   };
 
-  const ispPos = pt(isVertical ? 58 : 92, rootPos);
   const gwPos = pt(isVertical ? 204 : 310, rootPos);
-  const isp: TopoNode = {
-    id: "isp",
-    ...ispPos,
-    title: "Internet (WAN)",
-    kind: "isp",
-    carrierId: snap.router.ispCarrierId,
-    rxMbps: totalDown,
-    txMbps: totalUp,
-    online: snap.wanOnline,
-  };
   const gw: TopoNode = {
     id: "gateway",
     ...gwPos,
@@ -306,8 +397,52 @@ function buildOrientedGraph(input: BuildGraphInput, isVertical: boolean) {
     collapsibleKey: "gateway",
     collapsedCount: onlineCount,
   };
-  outNodes.push(isp, gw);
-  pushEdge("e-isp-gw", isp, gw, isVertical ? 34 : 30, isVertical ? 34 : 46, totalDown, totalUp);
+
+  const wanLines = snap.router.wanLines ?? [];
+  if (wanLines.length > 1) {
+    const step = isVertical ? 156 : 104;
+    const totalSpan = (wanLines.length - 1) * step;
+    const startSpread = Math.max(isVertical ? 96 : 64, rootPos - totalSpan / 2);
+    wanLines.forEach((wl, idx) => {
+      const ispPos = pt(isVertical ? 58 : 92, startSpread + idx * step);
+      const shortIsp =
+        wl.carrierId === "telecom"
+          ? tr("电信")
+          : wl.carrierId === "unicom"
+            ? tr("联通")
+            : wl.carrierId === "mobile"
+              ? tr("移动")
+              : wl.isp || "WAN";
+      const ispNode: TopoNode = {
+        id: `isp-${wl.iface}`,
+        ...ispPos,
+        title: `${wl.label} · ${shortIsp}`,
+        subtitle: wl.ip ? maskPublicIp(wl.ip, Boolean(maskWanIp)) : wl.device.toUpperCase(),
+        kind: "isp",
+        carrierId: wl.carrierId || snap.router.ispCarrierId,
+        rxMbps: wl.rxMbps,
+        txMbps: wl.txMbps,
+        online: wl.online,
+      };
+      outNodes.push(ispNode);
+      pushEdge(`e-isp-${wl.iface}-gw`, ispNode, gw, isVertical ? 34 : 30, isVertical ? 34 : 46, wl.rxMbps, wl.txMbps);
+    });
+    outNodes.push(gw);
+  } else {
+    const ispPos = pt(isVertical ? 58 : 92, rootPos);
+    const isp: TopoNode = {
+      id: "isp",
+      ...ispPos,
+      title: "Internet (WAN)",
+      kind: "isp",
+      carrierId: snap.router.ispCarrierId,
+      rxMbps: totalDown,
+      txMbps: totalUp,
+      online: snap.wanOnline,
+    };
+    outNodes.push(isp, gw);
+    pushEdge("e-isp-gw", isp, gw, isVertical ? 34 : 30, isVertical ? 34 : 46, totalDown, totalUp);
+  }
 
   const apDepth = isVertical ? 374 : 555;
   const directSsidDepth = isVertical ? 374 : hasAp ? 795 : 590;
@@ -337,7 +472,7 @@ function buildOrientedGraph(input: BuildGraphInput, isVertical: boolean) {
   if (!collapsed.gateway) {
     if (layout.hasWired) {
       const wp = pt(directSsidDepth, layout.wiredCenter);
-      const wiredNode = makeWiredNode(wp.x, wp.y, wiredDirect.length, wiredDown, wiredUp);
+      const wiredNode = makeWiredNode(wp.x, wp.y, filteredWiredDirect.length, wiredDown, wiredUp);
       outNodes.push(wiredNode);
       pushEdge(isVertical ? "e-gw-wired-v" : "e-gw-wired", gw, wiredNode, gwOut, ssidIn, wiredDown, wiredUp);
       appendLeaves(wiredNode, layout.wiredVisible, layout.wiredLeafPositions, directLeafDepth, isVertical ? "e-wv-" : "e-w-", false);

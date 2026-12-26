@@ -127,6 +127,7 @@ type agentRateState struct {
 	prevRaplTime    time.Time
 	prevPortSamples map[string]prevPortState
 	wanRates        []RateSample
+	wanLineRates    map[string][]RateSample
 	wanRatePending  bool
 	wanHours        []WANHour
 	wanAddress      atomic.Pointer[wanAddressSummary]
@@ -143,12 +144,20 @@ type agentRateState struct {
 // and sparkline caches. Alias writes are serialized by aliasMu (never acquire
 // while holding mu); lookup maps and lastIPv6OK are protected by mu;
 // aliasesCorrupt is atomic.
+type clientLastAccess struct {
+	UplinkNode string `json:"uplinkNode,omitempty"`
+	Band       string `json:"band,omitempty"`
+	SSID       string `json:"ssid,omitempty"`
+	SwitchPort string `json:"switchPort,omitempty"`
+}
+
 type agentClientIdentity struct {
 	mu               sync.Mutex
 	aliasMu          sync.Mutex // serializes alias writers; never acquire while holding mu
 	aliases          map[string]string
 	aliasesCorrupt   atomic.Bool
 	clientModels     map[string]string
+	lastAccess       map[string]clientLastAccess
 	ipToName         map[string]string
 	ipToMac          map[string]string
 	macToIPv4        map[string]string
@@ -168,6 +177,9 @@ type agentTelemetryCaches struct {
 	cachedDisks    []DiskTelemetry
 	cachedDocker   []DockerTelemetry
 	tailscale      TailscaleTelemetry
+	pve            *PVETelemetry
+	switchBindings map[string]switchPortBinding
+	switchNodes    []SwitchNodeTelemetry
 	dockerStats    map[string]dockerStatSample
 	dockerPrevCPU  map[string][2]uint64
 	hostServices   []HostServiceTelemetry
@@ -256,7 +268,14 @@ type prevPortState struct {
 func NewAgent(cfg Config) *Agent {
 	dockerTransport := &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			return (&net.Dialer{Timeout: 2 * time.Second}).DialContext(ctx, "unix", cfg.DockerSocket)
+			sock := strings.TrimSpace(cfg.DockerSocket)
+			if addr, ok := strings.CutPrefix(sock, "tcp://"); ok {
+				return (&net.Dialer{Timeout: 2 * time.Second}).DialContext(ctx, "tcp", addr)
+			}
+			if addr, ok := strings.CutPrefix(sock, "http://"); ok {
+				return (&net.Dialer{Timeout: 2 * time.Second}).DialContext(ctx, "tcp", strings.TrimRight(addr, "/"))
+			}
+			return (&net.Dialer{Timeout: 2 * time.Second}).DialContext(ctx, "unix", sock)
 		},
 	}
 	site := config.Load(cfg.DataDir)
@@ -286,6 +305,7 @@ func NewAgent(cfg Config) *Agent {
 		},
 		clients: agentClientIdentity{
 			aliases:     make(map[string]string),
+			lastAccess:  loadClientAccessCache(cfg.DataDir),
 			ipToName:    make(map[string]string),
 			ipToMac:     make(map[string]string),
 			macToIPv4:   make(map[string]string),

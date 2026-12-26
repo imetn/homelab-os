@@ -206,7 +206,7 @@ export function N150ExplodedView({
       className={`bk-drawing bk-exploded-svg ${exploded ? "is-exploded" : "is-collapsed"}`}
       viewBox="0 0 760 468"
       role="img"
-      aria-label={tr("BKHD H31XF-N150 内部硬件爆炸透视图")}
+      aria-label={tr("软路由内部硬件爆炸透视图")}
     >
       <defs>
         <linearGradient id="ex-alu-top" x1="0" y1="0" x2="1" y2="1">

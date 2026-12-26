@@ -1,4 +1,5 @@
 import { tr } from "../../i18n/index.ts";
+import { maskPublicIp, useMaskWanIp } from "../../lib/privacy";
 import { useState } from "react";
 import type { EthernetPort, FanTelemetry, NetworkSnapshot } from "../../types/network";
 import { DeviceIcon } from "../../components/DeviceIcon";
@@ -73,7 +74,7 @@ export function HardwarePortsSection({
       {!compact && (
         <div className="flex flex-col gap-0.5">
           <span className="whitespace-nowrap text-[length:var(--u5-fs-md)] font-semibold text-[var(--u5-ink)]">
-            BKHD H31XF-N150
+            {snap.router.model}
           </span>
           <div className="u5-mono truncate text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">
             {snap.router.cpuModel} / {snap.router.osVersion}
@@ -140,7 +141,13 @@ export function HardwarePortsSection({
                       up ? "text-[var(--u5-ink)]" : "text-[var(--u5-ink-3)]"
                     }`}
                   >
-                    {p.status === "up-2.5g" ? "2.5G" : p.status === "up-1g" ? "1G" : tr("未连接##网口")}
+                    {p.status === "up-10g" || p.speedMbps >= 10000
+                      ? "10G"
+                      : p.status === "up-2.5g" || p.speedMbps >= 2500
+                        ? "2.5G"
+                        : p.status === "up-1g" || p.speedMbps >= 1000
+                          ? "1G"
+                          : tr("未连接##网口")}
                   </span>
                 </button>
               );
@@ -170,7 +177,13 @@ export function HardwarePortsSection({
                         activePort.status !== "down" ? "text-[var(--u5-ink-2)]" : "text-[var(--u5-ink-3)]"
                       }`}
                     >
-                      {activePort.status === "up-2.5g" ? "2.5 GbE" : activePort.status === "up-1g" ? "GbE" : tr("未连接")}
+                      {activePort.status === "up-10g" || activePort.speedMbps >= 10000
+                        ? "10 GbE"
+                        : activePort.status === "up-2.5g" || activePort.speedMbps >= 2500
+                          ? "2.5 GbE"
+                          : activePort.status === "up-1g" || activePort.speedMbps >= 1000
+                            ? "1 GbE"
+                            : tr("未连接")}
                     </div>
                   </div>
                 </div>
@@ -253,12 +266,36 @@ export function PortLinkTableSection({
   compact: boolean;
   onSelectPort: (id: string) => void;
 }) {
+  const [maskWanIp] = useMaskWanIp();
   return (
     <>
       {compact && (
         <section className="u5-m-card divide-y divide-[var(--u5-hairline)]">
           <InsetKeyValueRow label={tr("网关 IP")} value={snap.router.gatewayIp || "—"} copyValue={snap.router.gatewayIp} />
-          <InsetKeyValueRow label={tr("外网 IP")} value={snap.router.wanIp || "—"} copyValue={snap.router.wanIp || undefined} />
+          {snap.router.wanLines && snap.router.wanLines.length > 1 ? (
+            snap.router.wanLines.map((wl) => {
+              const cid = (wl.carrierId || "").toLowerCase();
+              const raw = (wl.isp || "").toLowerCase();
+              const isp =
+                cid === "telecom" || /chinanet|telecom|电信/.test(raw)
+                  ? tr("电信")
+                  : cid === "unicom" || /unicom|联通/.test(raw)
+                    ? tr("联通")
+                    : cid === "mobile" || /cmcc|mobile|移动/.test(raw)
+                      ? tr("移动")
+                      : wl.isp || "";
+              return (
+                <InsetKeyValueRow
+                  key={wl.iface}
+                  label={isp ? `${wl.label} ${isp}` : wl.label}
+                  value={wl.online ? (wl.ip ? maskPublicIp(wl.ip, maskWanIp) : tr("在线")) : tr("离线")}
+                  copyValue={wl.online && wl.ip ? maskPublicIp(wl.ip, maskWanIp) : undefined}
+                />
+              );
+            })
+          ) : (
+            <InsetKeyValueRow label={tr("外网 IP")} value={snap.router.wanIp ? maskPublicIp(snap.router.wanIp, maskWanIp) : "—"} copyValue={snap.router.wanIp ? maskPublicIp(snap.router.wanIp, maskWanIp) : undefined} />
+          )}
           <InsetKeyValueRow label={tr("系统版本")} value={snap.router.osVersion || "—"} />
           <InsetKeyValueRow label={tr("运行时间")} value={fmtUptimeZh(snap.router.uptimeSec)} />
           <InsetKeyValueRow
@@ -295,7 +332,7 @@ export function PortLinkTableSection({
               <th>{tr("端口")}</th>
               <th>{tr("角色与对端")}</th>
               <th>{tr("协商速率")}</th>
-              <th className="text-right">{tr("实时速率")}</th>
+              <th className="text-left">{tr("实时速率")}</th>
               <th className="text-right">{tr("错包")}</th>
             </tr>
           </thead>
@@ -311,21 +348,27 @@ export function PortLinkTableSection({
                   <div className="flex items-center gap-1.5">
                     <span className="font-medium text-[var(--u5-ink)]">{p.role}</span>
                     <PortPeerIcon port={p} size={20} />
-                    <span className="w-0 flex-1 truncate text-[length:var(--u5-fs-sm)] text-[var(--u5-ink-3)]" title={portPeerName(p)}>
-                      {portPeerName(p) || tr("未接入")}
+                    <span className="w-0 flex-1 truncate text-[length:var(--u5-fs-sm)] text-[var(--u5-ink-3)]" title={maskPublicIp(portPeerName(p), maskWanIp)}>
+                      {maskPublicIp(portPeerName(p), maskWanIp) || tr("未接入")}
                     </span>
                   </div>
                 </td>
                 <td className="u5-mono">
-                  {p.status === "up-2.5g" ? (
-                    <span className="font-medium text-[var(--u5-ink)]">2.5G Full</span>
-                  ) : p.status === "up-1g" ? (
-                    <span className="text-[var(--u5-ink)]">1G Full</span>
-                  ) : (
+                  {p.status === "down" ? (
                     <span className="text-[var(--u5-ink-3)]">{tr("未连接")}</span>
+                  ) : p.speedMbps >= 10000 || p.status === "up-10g" ? (
+                    <span className="font-medium text-[var(--u5-blue)]">10G {p.duplex !== "--" ? p.duplex : "Full"}</span>
+                  ) : p.speedMbps >= 2500 || p.status === "up-2.5g" ? (
+                    <span className="font-medium text-[var(--u5-ink)]">2.5G {p.duplex !== "--" ? p.duplex : "Full"}</span>
+                  ) : p.speedMbps >= 1000 ? (
+                    <span className="text-[var(--u5-ink)]">1G {p.duplex !== "--" ? p.duplex : "Full"}</span>
+                  ) : p.speedMbps > 0 ? (
+                    <span className="text-[var(--u5-ink)]">{p.speedMbps}M {p.duplex !== "--" ? p.duplex : ""}</span>
+                  ) : (
+                    <span className="text-[var(--u5-ink-2)]">{tr("已连接")}</span>
                   )}
                 </td>
-                <td className="u5-mono text-right [&>span]:inline-block [&>span]:min-w-[4.5em]">
+                <td className="u5-mono text-left [&>span]:inline-block [&>span]:min-w-[6.5em]">
                   {p.status.startsWith("up") ? <PortRates port={p} /> : "—"}
                 </td>
                 <td

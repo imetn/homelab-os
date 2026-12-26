@@ -29,6 +29,8 @@ interface ClientDetailMobileShellProps {
   nameButton: React.ReactNode;
   modalTab: ClientModalTab;
   tpWindow: AuditWindow;
+  windowUpGb?: number;
+  windowDownGb?: number;
   onStartEditAlias: () => void;
   onCloseClient: () => void;
   onToggleFixedIp: (id: string) => void;
@@ -48,6 +50,8 @@ export function ClientDetailMobileShell({
   nameButton,
   modalTab,
   tpWindow,
+  windowUpGb,
+  windowDownGb,
   onStartEditAlias,
   onCloseClient,
   onToggleFixedIp,
@@ -63,9 +67,11 @@ export function ClientDetailMobileShell({
     setShowMobileDiag(false);
   }, [client.id]);
 
-  const hasTotal = isValidNum(client.totalRxGb) || isValidNum(client.totalTxGb);
+  const effRxGb = isValidNum(client.totalRxGb) ? client.totalRxGb : windowDownGb;
+  const effTxGb = isValidNum(client.totalTxGb) ? client.totalTxGb : windowUpGb;
+  const hasTotal = isValidNum(effRxGb) || isValidNum(effTxGb);
   const totalVal = hasTotal
-    ? (isValidNum(client.totalRxGb) ? client.totalRxGb : 0) + (isValidNum(client.totalTxGb) ? client.totalTxGb : 0)
+    ? (isValidNum(effRxGb) ? effRxGb : 0) + (isValidNum(effTxGb) ? effTxGb : 0)
     : undefined;
 
   return (
@@ -131,7 +137,13 @@ export function ClientDetailMobileShell({
               </span>
               <span className="inline-flex shrink-0 items-center gap-1.5 font-medium text-[var(--u5-blue)]">
                 {client.band !== "wired" && <Wifi size={14} />}
-                <span>{client.band === "wired" ? tr("有线直连") : client.ssid || bandLabel}</span>
+                <span>
+                  {client.band === "wired"
+                    ? client.switchPort
+                      ? `${tr("有线")} · ${client.switchPort}`
+                      : tr("有线直连")
+                    : client.ssid || bandLabel}
+                </span>
               </span>
             </div>
 

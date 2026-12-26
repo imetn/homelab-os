@@ -22,6 +22,8 @@ interface ClientDetailDesktopShellProps {
   nameButton: React.ReactNode;
   modalTab: ClientModalTab;
   tpWindow: AuditWindow;
+  windowUpGb?: number;
+  windowDownGb?: number;
   onCloseClient: () => void;
   onOpenFlows?: (query?: string) => void;
   onOpenTimeline?: () => void;
@@ -38,6 +40,8 @@ export function ClientDetailDesktopShell({
   nameButton,
   modalTab,
   tpWindow,
+  windowUpGb,
+  windowDownGb,
   onCloseClient,
   onOpenFlows,
   onOpenTimeline,
@@ -130,15 +134,21 @@ export function ClientDetailDesktopShell({
           <div className="text-right">
             <div className="text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">{tr("累计吞吐")}</div>
             <div className="u5-mono mt-0.5 text-[length:var(--u5-fs-base)] font-semibold text-[var(--u5-ink)]">
-              ↑ {fmtGb(client.totalTxGb)} / ↓ {fmtGb(client.totalRxGb)}
+              ↑ {fmtGb(client.totalTxGb ?? windowUpGb)} / ↓ {fmtGb(client.totalRxGb ?? windowDownGb)}
             </div>
           </div>
           <div className="h-7 w-px bg-[var(--u5-hairline)]" />
           <div className="text-right">
             <div className="text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">{tr("接入质量")}</div>
-            <div className="u5-mono mt-0.5 inline-flex items-center gap-1 text-[length:var(--u5-fs-base)] font-semibold text-[var(--u5-ok)]">
-              <Wifi size={12.5} />
-              {client.experiencePct != null ? `${client.experiencePct}%` : "-"}
+            <div className={`u5-mono mt-0.5 inline-flex items-center gap-1 text-[length:var(--u5-fs-base)] font-semibold ${client.online ? "text-[var(--u5-ok)]" : "text-[var(--u5-ink-3)]"}`}>
+              {client.band === "wired" ? (
+                client.online ? (client.switchPort ? `${tr("有线")} · ${client.switchPort}` : tr("有线在线")) : tr("离线")
+              ) : (
+                <>
+                  <Wifi size={12.5} />
+                  {client.experiencePct != null ? `${client.experiencePct}%` : "-"}
+                </>
+              )}
             </div>
           </div>
         </div>

@@ -5,6 +5,7 @@ import type { ClientDevice, NetworkSnapshot } from "../../types/network";
 import { HardwareGlyph } from "../HardwareGlyph";
 import { IspCarrierLogo } from "../IspCarrierLogo";
 import { carrierHopMs, fmtHop } from "../../features/clients/LatencyTest";
+import { maskPublicIp, useMaskWanIp } from "../../lib/privacy";
 
 interface ClientPathStripProps {
   client: ClientDevice;
@@ -21,10 +22,26 @@ function HopLine({ hop, className = "" }: { hop: { airNext?: boolean }; classNam
  * Device --(5G -48 dBm)--> Access Point --(2.5G)--> N150 Gateway --(14 ms)--> ISP
  */
 export function ClientPathStrip({ client, snap, compact }: ClientPathStripProps) {
+  const [maskWanIp] = useMaskWanIp();
   const isWired = client.band === "wired";
-  const matchedAp = client.uplinkNodeId
+  const matchedAp = !isWired && client.uplinkNodeId
     ? snap.apNodes.find((a) => a.id === client.uplinkNodeId)
     : undefined;
+  const matchedSwitchChain = (() => {
+    if (!isWired || !client.uplinkNodeId) return [];
+    const list: NonNullable<NetworkSnapshot["switchNodes"]> = [];
+    const seen = new Set<string>();
+    let curId: string | undefined = client.uplinkNodeId;
+    while (curId && !seen.has(curId)) {
+      seen.add(curId);
+      const sw = (snap.switchNodes ?? []).find((s) => s.id === curId);
+      if (!sw) break;
+      list.push(sw);
+      curId = sw.uplinkNode && sw.uplinkNode !== "router" ? sw.uplinkNode : undefined;
+    }
+    return list;
+  })();
+  const matchedSwitch = matchedSwitchChain[0];
   const apName = isWired
     ? ""
     : matchedAp?.name ||
@@ -36,11 +53,13 @@ export function ClientPathStrip({ client, snap, compact }: ClientPathStripProps)
 
   const linkSpeed = client.linkSpeedMbps;
   const hop1Link = isWired
-    ? typeof linkSpeed === "number" && linkSpeed >= 1000
-      ? tr("{0}G 有线", linkSpeed / 1000)
-      : typeof linkSpeed === "number" && linkSpeed > 0
-        ? tr("{0}M 有线", linkSpeed)
-        : tr("有线直连")
+    ? matchedSwitch && client.switchPort
+      ? client.switchPort
+      : typeof linkSpeed === "number" && linkSpeed >= 1000
+        ? tr("{0}G 有线", linkSpeed / 1000)
+        : typeof linkSpeed === "number" && linkSpeed > 0
+          ? tr("{0}M 有线", linkSpeed)
+          : tr("有线直连")
     : `${client.band ? client.band.toUpperCase() : tr("未知")}${typeof client.signalDbm === "number" && client.signalDbm < 0 ? ` ${client.signalDbm} dBm` : ""}`;
 
   const apBackhaulLabel =
@@ -51,8 +70,36 @@ export function ClientPathStrip({ client, snap, compact }: ClientPathStripProps)
         : `${matchedAp.backhaulSpeedMbps}M`
       : tr("上联"));
 
-  const wanOffline = snap.wanOnline === false;
-  const ispName = snap.router?.ispDisplay || snap.router?.ispName || tr("运营商 WAN");
+  const wanLines = snap.router?.wanLines ?? [];
+  const isMultiWan = wanLines.length > 1;
+  const onlineWans = wanLines.filter((w) => w.online);
+  const wanOffline = isMultiWan ? onlineWans.length === 0 : snap.wanOnline === false;
+  const ispName = isMultiWan
+    ? wanOffline
+      ? tr("多线宽带 (离线)")
+      : tr("多线负载 ({0} WAN)", onlineWans.length)
+    : snap.router?.ispDisplay || snap.router?.ispName || tr("运营商 WAN");
+  const shortIsp = (w: { carrierId?: string; isp?: string }) => {
+    const cid = (w.carrierId || "").toLowerCase();
+    const raw = (w.isp || "").toLowerCase();
+    if (cid === "telecom" || /chinanet|telecom|电信/.test(raw)) return tr("电信");
+    if (cid === "unicom" || /unicom|联通/.test(raw)) return tr("联通");
+    if (cid === "mobile" || /cmcc|mobile|移动/.test(raw)) return tr("移动");
+    return w.isp || "";
+  };
+  const ispSub = isMultiWan
+    ? wanOffline
+      ? [tr("全部离线")]
+      : wanLines.map((w) => {
+          const isp = shortIsp(w);
+          const tag = isp ? `${w.label} ${isp}` : w.label;
+          return w.online
+            ? w.ip
+              ? `${tag} · ${maskPublicIp(w.ip, maskWanIp)}`
+              : tag
+            : `${tag} (${tr("离线")})`;
+        })
+    : [wanOffline ? tr("离线") : maskPublicIp(snap.router?.wanIp, maskWanIp) || tr("外网出口")];
   const wanPingMs = carrierHopMs(snap);
   const wanPing = wanOffline ? tr("离线") : wanPingMs > 0 ? fmtHop(wanPingMs) : "—";
   const wanLinkTone: "ok" | "muted" | "bad" = wanOffline ? "bad" : wanPingMs > 0 ? "ok" : "muted";
@@ -85,6 +132,14 @@ export function ClientPathStrip({ client, snap, compact }: ClientPathStripProps)
       linkTone: client.online ? "ok" : "muted",
       linkClass: hasSignal ? wifiSignalTextClass(client.signalDbm) : undefined,
     },
+    ...matchedSwitchChain.map((sw) => ({
+      icon: (size: "sm" | "md") => <HardwareGlyph kind="network-switch" size={size} />,
+      title: sw.name,
+      sub: [sw.ip || sw.model || tr("接入交换机"), sw.location ?? ""],
+      linkNext: sw.uplinkPort ? tr("上联 {0}", sw.uplinkPort) : tr("有线上联"),
+      tone: sw.online ? ("ok" as const) : ("muted" as const),
+      linkTone: sw.online ? ("ok" as const) : ("muted" as const),
+    })),
     ...(apName
       ? [
           {
@@ -112,7 +167,7 @@ export function ClientPathStrip({ client, snap, compact }: ClientPathStripProps)
     {
       icon: (size) => <IspCarrierLogo carrierId={snap.router?.ispCarrierId} size={size === "md" ? 40 : 30} />,
       title: ispName,
-      sub: [wanOffline ? tr("离线") : snap.router?.wanIp || tr("外网出口")],
+      sub: ispSub,
       tone: wanOffline ? "bad" : "ok",
     },
   ];

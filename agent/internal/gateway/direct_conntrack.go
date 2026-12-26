@@ -46,7 +46,7 @@ func (t *DirectGatewayTracker) PollDirectFlows(
 	t.refreshBypassedMACsLocked(now)
 	t.ingestDnsmasqLogLocked(ipToMac, now)
 
-	ipAddrToStr, bypassedAddrToMAC := t.buildBypassedAddrMapsLocked(ipToMac)
+	ipAddrToStr, allLANAddrToMAC := t.buildLANAddrMapsLocked(ipToMac)
 
 	f, err := os.Open(t.ConntrackPath)
 	if err != nil {
@@ -55,7 +55,7 @@ func (t *DirectGatewayTracker) PollDirectFlows(
 	}
 	defer f.Close()
 
-	candidates, totalCount, perIP, err := t.scanConntrackCandidatesLocked(f, ipAddrToStr, bypassedAddrToMAC, mihomoTuples)
+	candidates, totalCount, perIP, err := t.scanConntrackCandidatesLocked(f, ipAddrToStr, allLANAddrToMAC, mihomoTuples)
 	defer func() {
 		clear(candidates)
 		if cap(candidates) <= 4096 {
@@ -74,7 +74,7 @@ func (t *DirectGatewayTracker) PollDirectFlows(
 		PerIP:     perIP,
 	})
 
-	if len(bypassedAddrToMAC) == 0 {
+	if len(allLANAddrToMAC) == 0 {
 		t.lastActiveCount = 0
 		for k, st := range t.seen {
 			if now.Sub(st.lastSeen) > flowGraceTTL {
@@ -85,14 +85,14 @@ func (t *DirectGatewayTracker) PollDirectFlows(
 		return nil
 	}
 	previousMapping := t.mapped
-	t.mapped = bypassedAddrToMAC
+	t.mapped = allLANAddrToMAC
 
 	return t.reconcileDirectFlowsLocked(candidates, previousMapping, now)
 }
 
-func (t *DirectGatewayTracker) buildBypassedAddrMapsLocked(ipToMac map[string]string) (map[netip.Addr]string, map[netip.Addr]string) {
+func (t *DirectGatewayTracker) buildLANAddrMapsLocked(ipToMac map[string]string) (map[netip.Addr]string, map[netip.Addr]string) {
 	ipAddrToStr := make(map[netip.Addr]string, len(ipToMac))
-	bypassedAddrToMAC := make(map[netip.Addr]string, len(ipToMac))
+	allLANAddrToMAC := make(map[netip.Addr]string, len(ipToMac))
 	for ipStr, rawMAC := range ipToMac {
 		addr, err := netip.ParseAddr(strings.TrimSpace(ipStr))
 		if err != nil {
@@ -102,18 +102,16 @@ func (t *DirectGatewayTracker) buildBypassedAddrMapsLocked(ipToMac map[string]st
 		ipAddrToStr[addr] = ipStr
 		mac := strings.ToUpper(strings.TrimSpace(rawMAC))
 		if mac != "" {
-			if _, ok := t.BypassedMACs[mac]; ok {
-				bypassedAddrToMAC[addr] = mac
-			}
+			allLANAddrToMAC[addr] = mac
 		}
 	}
-	return ipAddrToStr, bypassedAddrToMAC
+	return ipAddrToStr, allLANAddrToMAC
 }
 
 func (t *DirectGatewayTracker) scanConntrackCandidatesLocked(
 	f *os.File,
 	ipAddrToStr map[netip.Addr]string,
-	bypassedAddrToMAC map[netip.Addr]string,
+	allLANAddrToMAC map[netip.Addr]string,
 	mihomoTuples map[DirectFlowKey]struct{},
 ) ([]candidateFlow, int, map[string]int, error) {
 	if cap(t.scanBuf) < 64*1024 {
@@ -125,8 +123,23 @@ func (t *DirectGatewayTracker) scanConntrackCandidatesLocked(
 
 	totalCount := 0
 	perIP := make(map[string]int, 48)
-	hasBypassed := len(bypassedAddrToMAC) > 0
+	hasLAN := len(allLANAddrToMAC) > 0
 	candidates := t.candidates[:0]
+	candIdx := make(map[DirectFlowKey]int, 256)
+	appendOrMerge := func(cf candidateFlow) {
+		if idx, exists := candIdx[cf.key]; exists {
+			// Multi-WAN UDP peers can produce multiple conntrack tuples sharing the same
+			// normalized LAN<->peer key; sum their counters so updateFlowStateLocked never oscillates.
+			candidates[idx].ct.origBytes += cf.ct.origBytes
+			candidates[idx].ct.replyBytes += cf.ct.replyBytes
+			candidates[idx].owned = candidates[idx].owned || cf.owned
+			candidates[idx].ct.isTCPActive = candidates[idx].ct.isTCPActive || cf.ct.isTCPActive
+			candidates[idx].ct.unreplied = candidates[idx].ct.unreplied && cf.ct.unreplied
+			return
+		}
+		candIdx[cf.key] = len(candidates)
+		candidates = append(candidates, cf)
+	}
 
 	for sc.Scan() {
 		line := sc.Bytes()
@@ -144,45 +157,84 @@ func (t *DirectGatewayTracker) scanConntrackCandidatesLocked(
 			ipAddrToStr[origSrc] = s
 			perIP[s]++
 		}
-		if !hasBypassed {
-			continue
-		}
-		mac, isBypassed := bypassedAddrToMAC[origSrc]
-		if !isBypassed {
+		if !hasLAN {
 			continue
 		}
 
-		// SLOW PATH (~0.7% of lines): full zero-alloc byte parse ONLY for bypassed LAN devices.
+		mac, isOutboundLAN := allLANAddrToMAC[origSrc]
+		if isOutboundLAN {
+			ct, ok := parseConntrackFlowBytes(line, origSrc, afterSrc)
+			if !ok || ct.mark == 129 { // Nikki TUN
+				continue
+			}
+			if _, isRouterLAN := t.routerLANAddrs[ct.replySrc]; isRouterLAN {
+				if ct.replySport == 7891 || ct.replySport == 7892 || ct.replySport == 1053 || ct.origDport == 53 {
+					continue
+				}
+			}
+			if t.isLocalOrSpecialDestLocked(ct.origDst) {
+				continue
+			}
+
+			fk := DirectFlowKey{
+				Proto: ct.proto, Zone: ct.zone,
+				Src: ct.origSrc, Sport: ct.origSport,
+				Dst: ct.origDst, Dport: ct.origDport,
+			}
+			_, owned := mihomoTuples[fk]
+			if !owned && fk.Zone != 0 {
+				unzoned := fk
+				unzoned.Zone = 0
+				_, owned = mihomoTuples[unzoned]
+			}
+			srcStr := ipAddrToStr[ct.origSrc]
+			if srcStr == "" {
+				srcStr = ct.origSrc.String()
+			}
+			appendOrMerge(candidateFlow{
+				key: fk, owned: owned, mac: mac, srcStr: srcStr, ct: ct,
+			})
+			continue
+		}
+
+		// INBOUND DNAT PATH (port-forwarded / PT seeding / Headscale / Emby):
+		// origSrc is an external public peer, while replySrc is a local LAN device.
+		if origSrc.IsPrivate() || origSrc.IsLoopback() || origSrc.IsLinkLocalUnicast() || origSrc.IsMulticast() {
+			continue
+		}
 		ct, ok := parseConntrackFlowBytes(line, origSrc, afterSrc)
-		if !ok || ct.mark == 129 { // Nikki TUN
+		if !ok || ct.mark == 129 {
+			continue
+		}
+		inMAC, isInboundLAN := allLANAddrToMAC[ct.replySrc]
+		if !isInboundLAN {
 			continue
 		}
 		if _, isRouterLAN := t.routerLANAddrs[ct.replySrc]; isRouterLAN {
-			if ct.replySport == 7891 || ct.replySport == 7892 || ct.replySport == 1053 || ct.origDport == 53 {
-				continue
-			}
-		}
-		if t.isLocalOrSpecialDestLocked(ct.origDst) {
 			continue
 		}
-
+		if s, known := ipAddrToStr[ct.replySrc]; known {
+			perIP[s]++
+		}
+		// Normalize to LAN-client perspective: client upload = replyBytes, client download = origBytes.
+		swapped := ct
+		swapped.origSrc = ct.replySrc
+		swapped.origSport = ct.replySport
+		swapped.origDst = ct.origSrc
+		swapped.origDport = ct.origSport
+		swapped.origBytes = ct.replyBytes
+		swapped.replyBytes = ct.origBytes
 		fk := DirectFlowKey{
-			Proto: ct.proto, Zone: ct.zone,
-			Src: ct.origSrc, Sport: ct.origSport,
-			Dst: ct.origDst, Dport: ct.origDport,
+			Proto: swapped.proto, Zone: swapped.zone | 0x8000,
+			Src: swapped.origSrc, Sport: swapped.origSport,
+			Dst: swapped.origDst, Dport: swapped.origDport,
 		}
-		_, owned := mihomoTuples[fk]
-		if !owned && fk.Zone != 0 {
-			unzoned := fk
-			unzoned.Zone = 0
-			_, owned = mihomoTuples[unzoned]
-		}
-		srcStr := ipAddrToStr[ct.origSrc]
+		srcStr := ipAddrToStr[swapped.origSrc]
 		if srcStr == "" {
-			srcStr = ct.origSrc.String()
+			srcStr = swapped.origSrc.String()
 		}
-		candidates = append(candidates, candidateFlow{
-			key: fk, owned: owned, mac: mac, srcStr: srcStr, ct: ct,
+		appendOrMerge(candidateFlow{
+			key: fk, owned: false, mac: inMAC, srcStr: srcStr, ct: swapped,
 		})
 	}
 	return candidates, totalCount, perIP, sc.Err()
@@ -256,10 +308,11 @@ func (t *DirectGatewayTracker) updateFlowStateLocked(
 		var dDown, dUp uint64
 		isNew := false
 		if c.ct.replyBytes < prev.down || c.ct.origBytes < prev.up {
-			dDown, dUp = c.ct.replyBytes, c.ct.origBytes
+			// Counter reset or tuple reuse: re-baseline cleanly without emitting a phantom cumulative spike.
+			dDown, dUp = 0, 0
 			prev.firstSeen = now
 			prev.host = t.LookupDomainLocked(c.mac, c.ct.origDst, now)
-			isNew = true
+			isNew = false
 		} else {
 			dDown = c.ct.replyBytes - prev.down
 			dUp = c.ct.origBytes - prev.up

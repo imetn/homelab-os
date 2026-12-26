@@ -32,14 +32,40 @@ func apSSHStateDir() string {
 	return dir
 }
 
+func isDropbearSSH() bool {
+	target, err := os.Readlink("/usr/bin/ssh")
+	if err != nil {
+		return false
+	}
+	lower := strings.ToLower(target)
+	return strings.Contains(lower, "dropbear") || strings.Contains(lower, "dbclient")
+}
+
+func isAsusPrimaryAP(site *config.SiteConfig) bool {
+	ap, ok := site.PrimaryAP()
+	if !ok {
+		return false
+	}
+	label := strings.ToUpper(ap.Model + " " + ap.Name)
+	return strings.Contains(label, "ASUS") || strings.Contains(label, "RT-") || strings.Contains(label, "ZENWIFI") || strings.Contains(label, "华硕")
+}
+
 func apSSHArgs(script string, connectTimeoutSec int) []string {
 	if connectTimeoutSec <= 0 {
 		connectTimeoutSec = 2
 	}
+	target := activeSite().PrimaryAPSSHTarget()
+	if isDropbearSSH() {
+		return []string{
+			"-y",
+			"-i", apSSHKeyPath(),
+			target,
+			script,
+		}
+	}
 	sshDir := apSSHStateDir()
 	knownHosts := filepath.Join(sshDir, "known_hosts")
 	controlPath := filepath.Join(sshDir, "ctrl-%C")
-	target := activeSite().PrimaryAPSSHTarget()
 	return []string{
 		"-o", "ControlMaster=auto",
 		"-o", "ControlPersist=300",
@@ -209,6 +235,163 @@ func mergeIWAssocList(site *config.SiteConfig, res map[string]apClientInfo, asso
 	}
 }
 
+var (
+	reAsusInNetwork = regexp.MustCompile(`in network\s+(\d+)\s+seconds`)
+	reAsusTxBytes   = regexp.MustCompile(`tx total bytes:\s+(\d+)`)
+	reAsusRxBytes   = regexp.MustCompile(`rx data bytes:\s+(\d+)`)
+	reAsusRateKbps  = regexp.MustCompile(`rate of last (?:tx|rx) pkt:\s+(\d+)\s+kbps`)
+	reAsusSSID      = regexp.MustCompile(`SSID:\s*"([^"]*)"`)
+	reAsusChanspec  = regexp.MustCompile(`Chanspec:\s*(2\.4|5|6)GHz\s+channel\s+\d+\s+(\d+)MHz`)
+	reAsusPrimaryCh = regexp.MustCompile(`Primary channel:\s*(\d+)`)
+	reAsusFirstNum  = regexp.MustCompile(`(-?\d+(?:\.\d+)?)`)
+)
+
+func resolveAsusAPNodeID(site *config.SiteConfig, apMAC string) string {
+	want := strings.ToUpper(strings.TrimSpace(apMAC))
+	for _, ap := range site.APNodes {
+		if strings.ToUpper(strings.TrimSpace(ap.MAC)) == want && ap.ID != "" {
+			return ap.ID
+		}
+	}
+	if primary, ok := site.PrimaryAP(); ok && primary.ID != "" {
+		return primary.ID
+	}
+	return "ap-main"
+}
+
+func parseAsusAiMeshPayload(site *config.SiteConfig, raw string) (map[string]apClientInfo, bool) {
+	res := make(map[string]apClientInfo)
+	clientJSON := ""
+	staPart := ""
+	if idx := strings.Index(raw, "===ASUS_CLIENTLIST==="); idx != -1 {
+		rest := raw[idx+len("===ASUS_CLIENTLIST==="):]
+		if end := strings.Index(rest, "===ASUS_WL_STA==="); end != -1 {
+			clientJSON = strings.TrimSpace(rest[:end])
+			staPart = rest[end+len("===ASUS_WL_STA==="):]
+		} else {
+			clientJSON = strings.TrimSpace(rest)
+		}
+	}
+
+	noiseByIf := map[string]int{"eth7": -89, "eth6": -87}
+	type staExtra struct {
+		ifname    string
+		uptimeSec int64
+		txBytes   float64
+		rxBytes   float64
+		rateMbps  int
+	}
+	extras := make(map[string]staExtra)
+	curIf := ""
+	curMAC := ""
+	for _, line := range strings.Split(staPart, "\n") {
+		trim := strings.TrimSpace(line)
+		switch {
+		case strings.HasPrefix(trim, "===IF:") && strings.HasSuffix(trim, "==="):
+			curIf = strings.TrimSuffix(strings.TrimPrefix(trim, "===IF:"), "===")
+			curMAC = ""
+		case strings.HasPrefix(trim, "NOISE:"):
+			if n, err := strconv.Atoi(strings.TrimSpace(strings.TrimPrefix(trim, "NOISE:"))); err == nil && n < 0 {
+				noiseByIf[curIf] = n
+			}
+		case strings.HasPrefix(trim, "STA:"):
+			curMAC = strings.ToUpper(strings.TrimSpace(strings.TrimPrefix(trim, "STA:")))
+			if curMAC != "" {
+				ex := extras[curMAC]
+				ex.ifname = curIf
+				extras[curMAC] = ex
+			}
+		case curMAC != "":
+			ex := extras[curMAC]
+			if m := reAsusInNetwork.FindStringSubmatch(trim); len(m) == 2 {
+				ex.uptimeSec, _ = strconv.ParseInt(m[1], 10, 64)
+			} else if m := reAsusTxBytes.FindStringSubmatch(trim); len(m) == 2 {
+				ex.txBytes, _ = strconv.ParseFloat(m[1], 64)
+			} else if m := reAsusRxBytes.FindStringSubmatch(trim); len(m) == 2 {
+				ex.rxBytes, _ = strconv.ParseFloat(m[1], 64)
+			} else if m := reAsusRateKbps.FindStringSubmatch(trim); len(m) == 2 {
+				if kbps, err := strconv.Atoi(m[1]); err == nil {
+					mbps := kbps / 1000
+					if mbps > ex.rateMbps {
+						ex.rateMbps = mbps
+					}
+				}
+			}
+			extras[curMAC] = ex
+		}
+	}
+
+	if clientJSON != "" {
+		var tree map[string]map[string]map[string]struct {
+			IP   string `json:"ip"`
+			RSSI string `json:"rssi"`
+		}
+		if json.Unmarshal([]byte(clientJSON), &tree) == nil {
+			for apMAC, bands := range tree {
+				uplink := resolveAsusAPNodeID(site, apMAC)
+				for bandKey, clients := range bands {
+					ifname := "eth6"
+					band := "2.4g"
+					ssid := "OpenWrt-2.4"
+					if strings.HasPrefix(strings.ToUpper(bandKey), "5G") {
+						ifname = "eth7"
+						band = "5g"
+						ssid = "OpenWrt"
+					}
+					if _, b, s, matched := site.ClassifyRadioIface(ifname); matched {
+						if b != "" {
+							band = b
+						}
+						if s != "" {
+							ssid = s
+						}
+					}
+					noise := noiseByIf[ifname]
+					for rawMAC, entry := range clients {
+						mac := strings.ToUpper(strings.TrimSpace(rawMAC))
+						if mac == "" {
+							continue
+						}
+						rssi, _ := strconv.Atoi(strings.TrimSpace(entry.RSSI))
+						snr := 0
+						if rssi < 0 && noise < 0 && rssi > noise {
+							snr = rssi - noise
+						}
+						info := apClientInfo{
+							Ifname:     ifname,
+							UplinkNode: uplink,
+							Band:       band,
+							SSID:       ssid,
+							Online:     true,
+							SignalDbm:  rssi,
+							SNR:        snr,
+						}
+						if ex, ok := extras[mac]; ok {
+							info.UptimeSec = ex.uptimeSec
+							info.LinkSpeedMbps = ex.rateMbps
+							info.TotalTxGB = round2(ex.txBytes / (1024 * 1024 * 1024))
+							info.TotalRxGB = round2(ex.rxBytes / (1024 * 1024 * 1024))
+						}
+						res[mac] = info
+					}
+				}
+			}
+		}
+	}
+	return res, len(res) > 0
+}
+
+func fetchAsusAPClients(parent context.Context, site *config.SiteConfig) (map[string]apClientInfo, bool) {
+	ctx, cancel := context.WithTimeout(parent, 6*time.Second)
+	defer cancel()
+	script := `echo "===ASUS_CLIENTLIST==="; cat /tmp/clientlist.json 2>/dev/null; echo ""; echo "===ASUS_WL_STA==="; for ifc in eth7 eth6; do echo "===IF:$ifc==="; echo "NOISE:$(wl -i $ifc noise 2>/dev/null)"; for mac in $(wl -i $ifc assoclist 2>/dev/null | awk '{print $2}'); do echo "STA:$mac"; wl -i $ifc sta_info "$mac" 2>/dev/null | grep -E 'in network|tx total bytes|rx data bytes|rate of last'; done; done`
+	out, err := sysx.Command(ctx, "/usr/bin/ssh", apSSHArgs(script, 3)...).Output()
+	if err != nil || len(out) == 0 {
+		return make(map[string]apClientInfo), false
+	}
+	return parseAsusAiMeshPayload(site, string(out))
+}
+
 func fetchXiaomiAPTrafficd(parent context.Context) (map[string]apClientInfo, bool) {
 	site := activeSite()
 	if site.PrimaryAPSSHTarget() == "" {
@@ -216,6 +399,9 @@ func fetchXiaomiAPTrafficd(parent context.Context) (map[string]apClientInfo, boo
 	}
 	if _, err := os.Stat(apSSHKeyPath()); err != nil {
 		return make(map[string]apClientInfo), false
+	}
+	if isAsusPrimaryAP(site) {
+		return fetchAsusAPClients(parent, site)
 	}
 	ctx, cancel := context.WithTimeout(parent, 5*time.Second)
 	defer cancel()
@@ -476,12 +662,201 @@ func finalizeRadioTelemetry(order []string, byIf map[string]*RadioTelemetry, sca
 	return result
 }
 
+func same5GBlock(chA, chB, widthMHz int) bool {
+	if chA <= 0 || chB <= 0 {
+		return false
+	}
+	if chA == chB {
+		return true
+	}
+	if widthMHz < 40 {
+		return false
+	}
+	// Standard 5 GHz 80/160 MHz channel blocks.
+	blocks80 := [][2]int{{36, 48}, {52, 64}, {100, 112}, {116, 128}, {132, 144}, {149, 161}}
+	blocks160 := [][2]int{{36, 64}, {100, 128}}
+	blocks := blocks80
+	if widthMHz >= 160 {
+		blocks = blocks160
+	}
+	for _, b := range blocks {
+		if chA >= b[0] && chA <= b[1] && chB >= b[0] && chB <= b[1] {
+			return true
+		}
+	}
+	if widthMHz == 40 {
+		return (chA-chB == 4 || chB-chA == 4) && same5GBlock(chA, chB, 80)
+	}
+	return false
+}
+
+func fetchAsusAPRadios(parent context.Context) ([]RadioTelemetry, bool) {
+	ctx, cancel := context.WithTimeout(parent, 12*time.Second)
+	defer cancel()
+	script := `for ifc in eth7 eth6; do
+echo "===IF:$ifc==="
+wl -i $ifc status 2>/dev/null | grep -E '^(SSID:|	Chanspec:|	Primary channel:)'
+echo "TXPWR:$(wl -i $ifc txpwr_target_max 2>/dev/null)"
+echo "NOISE:$(wl -i $ifc noise 2>/dev/null)"
+stas=$(wl -i $ifc assoclist 2>/dev/null | awk '{print $2}')
+echo "STAS:$(echo "$stas" | grep -c ':')"
+maxk=0
+for m in $stas; do
+  k=$(wl -i $ifc sta_info "$m" 2>/dev/null | awk '/rate of last (tx|rx) pkt:/ {for(i=1;i<=NF;i++) if($i=="kbps" && $(i-1)+0>m) m=$(i-1)+0} END{print m+0}')
+  [ "${k:-0}" -gt "$maxk" ] && maxk=$k
+done
+echo "MAXKBPS:$maxk"
+echo "===SCAN:$ifc==="
+wl -i $ifc escanresults 2>/dev/null | awk '
+/^SSID:/ {s=$0; sub(/^SSID:[[:space:]]*"/, "", s); sub(/"$/, "", s); r=0; ch=0; b=""}
+/RSSI:/ {for(i=1;i<=NF;i++) if($i=="RSSI:") r=$(i+1)}
+/^BSSID:/ {b=$2}
+/Primary channel:/ {ch=$3; if(b!="") print b "\t" ch "\t" r "\t" s}
+'
+done`
+	out, err := sysx.Command(ctx, "/usr/bin/ssh", apSSHArgs(script, 3)...).Output()
+	if err != nil || len(out) == 0 {
+		return nil, false
+	}
+	order := []string{"eth7", "eth6"}
+	byIf := map[string]*RadioTelemetry{
+		"eth7": {Iface: "eth7", Band: "5 GHz"},
+		"eth6": {Iface: "eth6", Band: "2.4 GHz"},
+	}
+	type asusScanRow struct {
+		bssid string
+		ch    int
+		rssi  int
+		ssid  string
+	}
+	scansByIf := map[string][]asusScanRow{}
+	curIf := ""
+	inScan := false
+	for _, line := range strings.Split(string(out), "\n") {
+		trim := strings.TrimSpace(line)
+		if strings.HasPrefix(trim, "===IF:") && strings.HasSuffix(trim, "===") {
+			curIf = strings.TrimSuffix(strings.TrimPrefix(trim, "===IF:"), "===")
+			inScan = false
+			continue
+		}
+		if strings.HasPrefix(trim, "===SCAN:") && strings.HasSuffix(trim, "===") {
+			curIf = strings.TrimSuffix(strings.TrimPrefix(trim, "===SCAN:"), "===")
+			inScan = true
+			continue
+		}
+		r := byIf[curIf]
+		if r == nil {
+			continue
+		}
+		if inScan {
+			parts := strings.SplitN(line, "\t", 4)
+			if len(parts) >= 3 {
+				bssid := strings.ToUpper(strings.TrimSpace(parts[0]))
+				ch, _ := strconv.Atoi(strings.TrimSpace(parts[1]))
+				rssi, _ := strconv.Atoi(strings.TrimSpace(parts[2]))
+				ssid := ""
+				if len(parts) == 4 {
+					ssid = strings.TrimSpace(parts[3])
+				}
+				if bssid != "" && ch > 0 {
+					scansByIf[curIf] = append(scansByIf[curIf], asusScanRow{bssid: bssid, ch: ch, rssi: rssi, ssid: ssid})
+				}
+			}
+			continue
+		}
+		if m := reAsusSSID.FindStringSubmatch(trim); len(m) == 2 {
+			r.SSID = m[1]
+		} else if m := reAsusChanspec.FindStringSubmatch(trim); len(m) == 3 {
+			r.Band = m[1] + " GHz"
+			r.WidthMHz, _ = strconv.Atoi(m[2])
+		} else if m := reAsusPrimaryCh.FindStringSubmatch(trim); len(m) == 2 {
+			r.Channel, _ = strconv.Atoi(m[1])
+			if mhz := wifiChannelToFreqMHz(r.Channel); mhz > 0 {
+				r.FreqGHz = strconv.FormatFloat(float64(mhz)/1000.0, 'f', 3, 64) + " GHz"
+			}
+		} else if strings.HasPrefix(trim, "TXPWR:") {
+			rawVal := strings.TrimPrefix(trim, "TXPWR:")
+			if idx := strings.Index(rawVal, "):"); idx != -1 {
+				rawVal = rawVal[idx+2:]
+			}
+			if m := reAsusFirstNum.FindStringSubmatch(rawVal); len(m) == 2 {
+				if v, err := strconv.ParseFloat(m[1], 64); err == nil {
+					r.TxPowerDbm = int(v)
+				}
+			}
+		} else if strings.HasPrefix(trim, "NOISE:") {
+			if n, err := strconv.Atoi(strings.TrimSpace(strings.TrimPrefix(trim, "NOISE:"))); err == nil {
+				r.NoiseFloorDbm = n
+			}
+		} else if strings.HasPrefix(trim, "STAS:") {
+			if n, err := strconv.Atoi(strings.TrimSpace(strings.TrimPrefix(trim, "STAS:"))); err == nil {
+				r.ClientsCount = n
+			}
+		} else if strings.HasPrefix(trim, "MAXKBPS:") {
+			if kbps, err := strconv.ParseFloat(strings.TrimSpace(strings.TrimPrefix(trim, "MAXKBPS:")), 64); err == nil && kbps > 0 {
+				r.MaxRateMbps = round1(kbps / 1000.0)
+			}
+		}
+	}
+	ownSSIDs := make(map[string]bool)
+	for _, r := range byIf {
+		if r.SSID != "" {
+			ownSSIDs[r.SSID] = true
+		}
+	}
+	var res []RadioTelemetry
+	for _, ifn := range order {
+		r := byIf[ifn]
+		if r == nil || (r.SSID == "" && r.Channel == 0) {
+			continue
+		}
+		totalExt := 0
+		strongExt := 0
+		strongest := -100
+		for _, s := range scansByIf[ifn] {
+			if isOwnMeshBSSID(s.bssid) || (s.ssid != "" && ownSSIDs[s.ssid]) {
+				continue
+			}
+			overlap := false
+			if r.Band == "5 GHz" {
+				overlap = same5GBlock(r.Channel, s.ch, r.WidthMHz)
+			} else {
+				diff := r.Channel - s.ch
+				if diff < 0 {
+					diff = -diff
+				}
+				overlap = diff <= 2
+			}
+			if overlap {
+				totalExt++
+				if s.rssi >= -75 {
+					strongExt++
+				}
+				if s.rssi > strongest {
+					strongest = s.rssi
+				}
+			}
+		}
+		r.CoChannelExternal = totalExt
+		r.StrongNeighbors = strongExt
+		if totalExt > 0 {
+			r.StrongestDbm = strongest
+		}
+		res = append(res, *r)
+	}
+	return res, len(res) > 0
+}
+
 func fetchXiaomiAPRadios(parent context.Context) ([]RadioTelemetry, bool) {
-	if activeSite().PrimaryAPSSHTarget() == "" {
+	site := activeSite()
+	if site.PrimaryAPSSHTarget() == "" {
 		return nil, false
 	}
 	if _, err := os.Stat(apSSHKeyPath()); err != nil {
 		return nil, false
+	}
+	if isAsusPrimaryAP(site) {
+		return fetchAsusAPRadios(parent)
 	}
 	ctx, cancel := context.WithTimeout(parent, 5*time.Second)
 	defer cancel()
@@ -513,7 +888,7 @@ func (a *Agent) refreshRadios(force bool) ([]RadioTelemetry, string) {
 	a.wireless.radiosMu.Lock()
 	defer a.wireless.radiosMu.Unlock()
 	a.wireless.mu.Lock()
-	if !force && len(a.wireless.cachedRadios) > 0 && time.Since(a.wireless.radiosChecked) < 45*time.Second {
+	if !force && len(a.wireless.cachedRadios) > 0 && time.Since(a.wireless.radiosChecked) < 5*time.Minute {
 		cp := append([]RadioTelemetry(nil), a.wireless.cachedRadios...)
 		ts := a.wireless.radiosUpdatedAt
 		a.wireless.mu.Unlock()

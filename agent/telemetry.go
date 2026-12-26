@@ -112,7 +112,9 @@ func (a *Agent) publishTelemetryLocked() {
 		sataTemp = hw.ReadSataDriveTempC(sataDev)
 	}
 	a.cache.mu.RLock()
-	ts, svcs, sqm := a.cache.tailscale, a.cache.hostServices, a.cache.sqmState
+	ts, pve, svcs, sqm := a.cache.tailscale, a.cache.pve, a.cache.hostServices, a.cache.sqmState
+	swBindings := a.cache.switchBindings
+	swNodes := append([]SwitchNodeTelemetry(nil), a.cache.switchNodes...)
 	cachedDisks, dockers := a.cache.cachedDisks, a.cache.cachedDocker
 	clients := append([]ClientTelemetry{}, a.cache.cachedClients...)
 	sys := a.cache.cachedSystem
@@ -123,6 +125,12 @@ func (a *Agent) publishTelemetryLocked() {
 	a.clients.mu.Lock()
 	for i := range clients {
 		clients[i].Alias = a.clients.aliases[clients[i].MAC]
+		if len(swBindings) > 0 && (clients[i].Band == "" || clients[i].Band == "wired") && clients[i].UplinkNode == "router" {
+			if b, ok := swBindings[strings.ToUpper(clients[i].MAC)]; ok {
+				clients[i].UplinkNode = b.switchID
+				clients[i].SwitchPort = b.portLabel
+			}
+		}
 	}
 	a.clients.mu.Unlock()
 
@@ -150,6 +158,13 @@ func (a *Agent) publishTelemetryLocked() {
 	sys.WanLatencyMs, sys.WanHopMs = a.rates.wanLatencies(time.Now())
 	sys.WanOnline = sys.WanIP != "" && !a.rates.lineDown(time.Now())
 	wanRates := append([]RateSample(nil), a.rates.wanRates...)
+	var wanLineRates map[string][]RateSample
+	if len(a.rates.wanLineRates) > 0 {
+		wanLineRates = make(map[string][]RateSample, len(a.rates.wanLineRates))
+		for k, s := range a.rates.wanLineRates {
+			wanLineRates[k] = append([]RateSample(nil), s...)
+		}
+	}
 	wanHours := append([]WANHour(nil), a.rates.wanHours...)
 	a.rates.mu.Unlock()
 	// readSystem also runs during idle audits. Sample hardware only for an
@@ -180,6 +195,7 @@ func (a *Agent) publishTelemetryLocked() {
 		}
 	}
 	ports := a.readPorts()
+	sys.WanLines = buildDynamicWanLines(ports)
 	a.wireless.mu.Lock()
 	radios := append([]RadioTelemetry(nil), a.wireless.cachedRadios...)
 	a.wireless.mu.Unlock()
@@ -187,6 +203,7 @@ func (a *Agent) publishTelemetryLocked() {
 		Mode:           "live",
 		Timestamp:      time.Now().UnixMilli(),
 		APNodes:        buildAPNodesTelemetry(a.siteConfig(), clients, ports, radios),
+		SwitchNodes:    swNodes,
 		System:         sys,
 		Ports:          ports,
 		Disks:          disks,
@@ -196,9 +213,11 @@ func (a *Agent) publishTelemetryLocked() {
 		ProxyView:      &a.siteConfig().ProxyView,
 		Mihomo:         mihomo,
 		Tailscale:      ts,
+		PVE:            pve,
 		Services:       svcs,
 		SQM:            sqm,
 		WANRates:       wanRates,
+		WANLineRates:   wanLineRates,
 		WANHours:       wanHours,
 	}
 	if a.sub.traffic != nil {
@@ -407,9 +426,12 @@ func (a *Agent) refreshAsyncMetrics() {
 	// Run independent probes concurrently so a slow/stalled dockerd or AP SSH
 	// never blocks Tailscale, Mihomo, disks, or AP client expiry.
 	var (
-		wg        sync.WaitGroup
-		ts        TailscaleTelemetry
-		svcs      []HostServiceTelemetry
+		wg         sync.WaitGroup
+		ts         TailscaleTelemetry
+		pve        *PVETelemetry
+		swBindings map[string]switchPortBinding
+		swNodes    []SwitchNodeTelemetry
+		svcs       []HostServiceTelemetry
 		stats     map[string]dockerStatSample
 		rprovs    []MihomoRuleProvider
 		sqm       SQMTelemetry
@@ -425,6 +447,8 @@ func (a *Agent) refreshAsyncMetrics() {
 		defer recoverTask("async.host")
 		defer wg.Done()
 		ts = readTailscaleLive()
+		pve = readPVELive()
+		swBindings, swNodes = pollSwitchTopology(a.life.ctx, a.siteConfig())
 		svcs = readHostServices()
 		sqm = readSQMConfig()
 		if needSataCheck {
@@ -481,6 +505,7 @@ func (a *Agent) refreshAsyncMetrics() {
 		if wanIP, wanOK := readWanIPv4(); wanOK && wanIP != "" {
 			_, _, _ = a.resolveWanISP(wanIP)
 		}
+		refreshWanLinesISP()
 	}()
 
 	wg.Wait()
@@ -491,6 +516,9 @@ func (a *Agent) refreshAsyncMetrics() {
 	if hostOK {
 		a.cache.mu.Lock()
 		a.cache.tailscale = ts
+		a.cache.pve = pve
+		a.cache.switchBindings = swBindings
+		a.cache.switchNodes = swNodes
 		a.cache.hostServices = svcs
 		a.cache.cachedDisks = disks
 		a.cache.sqmState = sqm

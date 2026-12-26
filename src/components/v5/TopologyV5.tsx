@@ -7,15 +7,21 @@ import { useCompactLayout } from "../../hooks/useCompactLayout";
 import { shallowEqual, useTelemetrySlice, type TelemetryState } from "../../store/telemetryStore";
 import { HomeFloorplan } from "../HomeFloorplan";
 import { UniFiFlowTopology, type TopologyGroupBy } from "../UniFiFlowTopology";
+import { ComputeTopologyView } from "../../features/topology/ComputeTopologyView";
 import { CapsuleSeg, UniFiCheckbox } from "./UniFiPrimitives";
 
-export type TopologySubTab = "flow" | "floorplan";
+export type TopologySubTab = "flow" | "compute" | "floorplan";
 
 const BASE_SNAP = createLiveBaseSnapshot();
 
 const selectTopologySlice = (s: TelemetryState) => ({
   router: s.snap.router,
   apNodes: s.snap.apNodes,
+  switchNodes: s.snap.switchNodes,
+  pve: s.snap.pve,
+  docker: s.snap.docker,
+  tailscale: s.snap.tailscale,
+  mihomo: s.snap.mihomo,
   clients: s.snap.clients,
   flows: s.snap.flows,
   ports: s.snap.ports,
@@ -57,7 +63,18 @@ export function TopologyV5({ snap: snapProp, subTab, onSubTabChange, onSelectCli
   const [showOffline, setShowOffline] = useState(false);
   const [onlyActiveRate, setOnlyActiveRate] = useState(false);
 
-  const nonInfraClients = useMemo(() => snap.clients.filter((c) => !isApInfra(c)), [snap.clients]);
+  const promotedSwitchMacs = useMemo(() => {
+    const set = new Set<string>();
+    for (const sw of snap.switchNodes ?? []) {
+      if (sw.online && sw.clientsCount > 0 && sw.mac) set.add(sw.mac.toLowerCase());
+    }
+    return set;
+  }, [snap.switchNodes]);
+
+  const nonInfraClients = useMemo(
+    () => snap.clients.filter((c) => !isApInfra(c) && !promotedSwitchMacs.has(c.mac.toLowerCase())),
+    [snap.clients, promotedSwitchMacs],
+  );
 
   const counts = useMemo(() => {
     const visible = nonInfraClients.filter((c) => (c.online ? showOnline : showOffline));
@@ -112,6 +129,7 @@ export function TopologyV5({ snap: snapProp, subTab, onSubTabChange, onSelectCli
           onChange={onSubTabChange}
           options={[
             { id: "flow", label: tr("拓扑图") },
+            { id: "compute", label: tr("虚拟化") },
             { id: "floorplan", label: tr("户型图") },
           ]}
         />
@@ -127,7 +145,11 @@ export function TopologyV5({ snap: snapProp, subTab, onSubTabChange, onSelectCli
         )}
       </div>
 
-      {subTab === "floorplan" ? (
+      {subTab === "compute" ? (
+        <div className="min-h-0 flex-1 overflow-y-auto bg-[var(--u5-canvas)]">
+          <ComputeTopologyView snap={snap} />
+        </div>
+      ) : subTab === "floorplan" ? (
         <div className="mx-auto w-full max-w-[1440px]">
           <HomeFloorplan snap={snap} onSelectClient={onSelectClient} />
         </div>

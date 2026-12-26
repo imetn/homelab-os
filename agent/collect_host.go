@@ -9,8 +9,74 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
+
+var (
+	hwIdentityOnce  sync.Once
+	cachedHWModel   string
+	cachedCPUModel  string
+)
+
+func readDynamicHWIdentity(osVersion string) (string, string) {
+	hwIdentityOnce.Do(func() {
+		vendor := strings.TrimSpace(readTrim("/sys/class/dmi/id/sys_vendor"))
+		prod := strings.TrimSpace(readTrim("/sys/class/dmi/id/product_name"))
+		lowVendor := strings.ToLower(vendor)
+		lowProd := strings.ToLower(prod)
+		isVM := strings.Contains(lowVendor, "qemu") || strings.Contains(lowProd, "standard pc") || strings.Contains(lowVendor, "vmware") || strings.Contains(lowVendor, "xen") || strings.Contains(lowVendor, "proxmox")
+		if isVM {
+			osLabel := strings.TrimSpace(osVersion)
+			if osLabel == "" {
+				osLabel = "OpenWrt"
+			}
+			// Keep concise "<Distro> <Ver> (KVM VM)"
+			fields := strings.Fields(osLabel)
+			if len(fields) >= 2 {
+				osLabel = fields[0] + " " + fields[1]
+			}
+			cachedHWModel = osLabel + " (KVM VM)"
+		} else if prod != "" && prod != "To Be Filled By O.E.M." && prod != "Default string" {
+			cachedHWModel = prod
+		} else if osVersion != "" {
+			cachedHWModel = osVersion
+		} else {
+			cachedHWModel = "OpenWrt Gateway"
+		}
+
+		if b, err := os.ReadFile("/proc/cpuinfo"); err == nil {
+			var modelName string
+			cores := 0
+			for _, line := range strings.Split(string(b), "\n") {
+				if strings.HasPrefix(line, "processor") {
+					cores++
+				} else if modelName == "" && strings.HasPrefix(line, "model name") {
+					if idx := strings.Index(line, ":"); idx != -1 {
+						modelName = strings.TrimSpace(line[idx+1:])
+					}
+				}
+			}
+			if modelName != "" {
+				// Clean verbose CPU branding
+				clean := strings.ReplaceAll(modelName, "(R)", "")
+				clean = strings.ReplaceAll(clean, "(TM)", "")
+				clean = strings.ReplaceAll(clean, "CPU ", "")
+				clean = strings.Join(strings.Fields(clean), " ")
+				if cores > 0 {
+					unit := "C"
+					if isVM {
+						unit = " vCPU"
+					}
+					cachedCPUModel = clean + " (" + strconv.Itoa(cores) + unit + ")"
+				} else {
+					cachedCPUModel = clean
+				}
+			}
+		}
+	})
+	return cachedHWModel, cachedCPUModel
+}
 
 func readConntrackStats() (int, map[string]int) {
 	perIP := make(map[string]int)
@@ -62,7 +128,7 @@ func readLanIPv4(site *config.SiteConfig) string {
 
 func readWanIPv4() (string, bool) {
 	modemIP := activeSite().ModemIP
-	for _, ifName := range []string{"pppoe-wan", "eth0"} {
+	for _, ifName := range []string{"pppoe-wan", "eth1"} {
 		iface, err := net.InterfaceByName(ifName)
 		if err != nil || iface.Flags&net.FlagUp == 0 {
 			continue
@@ -75,7 +141,7 @@ func readWanIPv4() (string, bool) {
 			if ipnet, ok := addr.(*net.IPNet); ok {
 				ip4 := ipnet.IP.To4()
 				if ip4 != nil && !ip4.IsLoopback() {
-					if ifName == "eth0" && modemIP != "" && ip4.String() == modemIP {
+					if ifName == "eth1" && modemIP != "" && ip4.String() == modemIP {
 						continue
 					}
 					return ip4.String(), true
@@ -87,8 +153,11 @@ func readWanIPv4() (string, bool) {
 }
 
 func (a *Agent) readSystem(conntrackTotal int) SystemTelemetry {
+	hwModel, cpuModel := readDynamicHWIdentity(a.life.osVersion)
 	out := SystemTelemetry{
 		Host:          a.siteConfig().HostDisplayName(),
+		Model:         hwModel,
+		CPUModel:      cpuModel,
 		OSVersion:     a.life.osVersion,
 		KernelVersion: a.life.kernelVersion,
 	}

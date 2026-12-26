@@ -6,18 +6,21 @@ interface Edge { from: string; to: string; x1: number; y1: number; x2: number; y
 
 export function phoneTree(nodes: Node[], edges: Edge[], vertical: boolean) {
   const index = new Map(nodes.map(n => [n.id, n]));
+  const ispNodes = nodes.filter(n => n.kind === "isp");
   const groups = nodes.filter(n => n.kind === "ssid" && n.collapsibleKey !== "router-wired");
   const clients = nodes.filter(n => !n.collapsibleKey && n.kind !== "isp");
-  const isApBranch = (n: Node) => n.kind === "ap" || n.kind === "mesh" || n.kind.startsWith("ap-");
+  const isApBranch = (n: Node) =>
+    n.kind === "ap" || n.kind === "mesh" || n.kind === "network-switch" || n.kind.startsWith("ap-");
   const branches = nodes.filter(n => isApBranch(n) || n.collapsibleKey === "router-wired");
   let canvasW: number;
   let canvasH: number;
   if (vertical) {
     const spread = (slot: Node[]) => {
+      if (!slot.length) return;
       slot.sort((a,b) => a.x - b.x);
       slot.forEach((n,i) => { n.x = (i + 0.5) * canvasW / slot.length; });
     };
-    canvasW = Math.max(352, branches.length * 120, groups.length * 118);
+    canvasW = Math.max(352, ispNodes.length * 110, branches.length * 120, groups.length * 118);
     if (clients.length) {
       // The expanded desktop tree has already allocated a contiguous range
       // per parent. Preserve that ordering including empty sibling groups.
@@ -28,22 +31,23 @@ export function phoneTree(nodes: Node[], edges: Edge[], vertical: boolean) {
       }
       canvasW = Math.max(canvasW, end + 86);
     } else {
-      spread([index.get("isp")!]);
-      spread([index.get("gateway")!]);
+      spread(ispNodes);
+      const gw = index.get("gateway");
+      if (gw) spread([gw]);
       spread(branches);
       spread(groups);
     }
     for (const n of nodes) {
-      n.y = n.id === "isp" ? 30 : n.id === "gateway" ? 124
+      n.y = n.kind === "isp" ? 30 : n.id === "gateway" ? 124
         : branches.includes(n) ? 256 : groups.includes(n) ? 386 : 526;
     }
     canvasH = clients.length ? 592 : groups.length ? 452 : branches.length ? 344 : 196;
   } else {
     const leafX = 524;
-    const x = new Map([["isp", 26], ["gateway", 116]]);
     let maxY = 0;
     for (const n of nodes) {
-      n.x = x.get(n.id) ?? (isApBranch(n) ? 222 : n.kind === "ssid" ? 340 : leafX);
+      n.x = n.kind === "isp" ? 26 : n.id === "gateway" ? 116
+        : (isApBranch(n) ? 222 : n.kind === "ssid" ? 340 : leafX);
       if (!clients.length) n.y = 42 + (n.y - 50) * 0.76;
       maxY = Math.max(maxY, n.y);
     }

@@ -7,6 +7,7 @@ import (
 
 type (
 	SystemTelemetry      = model.SystemTelemetry
+	WanLineTelemetry     = model.WanLineTelemetry
 	PortTelemetry        = model.PortTelemetry
 	DiskTelemetry        = model.DiskTelemetry
 	ClientTelemetry      = model.ClientTelemetry
@@ -16,10 +17,14 @@ type (
 	MihomoRuleProvider   = model.MihomoRuleProvider
 	MihomoTelemetry      = model.MihomoTelemetry
 	TailscaleTelemetry   = model.TailscaleTelemetry
+	HeadscaleNode        = model.HeadscaleNode
+	PVEGuestTelemetry    = model.PVEGuestTelemetry
+	PVETelemetry         = model.PVETelemetry
 	HostServiceTelemetry = model.HostServiceTelemetry
 	SQMTelemetry         = model.SQMTelemetry
 	RadioTelemetry       = model.RadioTelemetry
 	APNodeTelemetry      = model.APNodeTelemetry
+	SwitchNodeTelemetry  = model.SwitchNodeTelemetry
 	TelemetrySnapshot    = model.TelemetrySnapshot
 	SpeedTestResult      = model.SpeedTestResult
 	SpeedSample          = model.SpeedSample

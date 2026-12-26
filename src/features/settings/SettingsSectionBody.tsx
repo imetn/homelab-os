@@ -1,4 +1,5 @@
 import { tr, trServer } from "../../i18n/index.ts";
+import { maskPublicIp, useMaskWanIp } from "../../lib/privacy";
 import React, { useEffect, useState } from "react";
 import { useDeferPageUpdate } from "../../engine/pageUpdate.ts";
 import { IconArrowUpRight as ArrowUpRight, IconRefresh as RefreshCw } from "../../components/v5/KubaiIcons";
@@ -242,6 +243,7 @@ export function SettingsSectionBody({
   systemBackupSlot,
   systemMaintenanceSlot,
 }: SettingsSectionBodyProps) {
+  const [maskWanIp] = useMaskWanIp();
   const [ota, setOta] = useState<OtaStatus | null>(null);
   const [checkingOta, setCheckingOta] = useState(false);
   useDeferPageUpdate(checkingOta);
@@ -283,11 +285,14 @@ export function SettingsSectionBody({
   }
 
   if (active === "wan") {
+    const wanLines = snap.router.wanLines ?? [];
     return (
       <>
         <section className="u5-m-card flex flex-col gap-4 p-4 lg:!rounded-none lg:!border-0 lg:!bg-transparent lg:p-0 lg:!shadow-none">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="u5-sec-title">{tr("外网宽带")}</span>
+            <span className="u5-sec-title">
+              {wanLines.length > 1 ? tr("外网宽带（{0} 线并发）", wanLines.length) : tr("外网宽带")}
+            </span>
             <button
               type="button"
               disabled={busyKey === "wan"}
@@ -298,24 +303,65 @@ export function SettingsSectionBody({
               <span>{armedKey === "wan" ? tr("确认重拨") : tr("PPPoE 重拨")}</span>
             </button>
           </div>
-          <div className="grid grid-cols-1 gap-x-8 gap-y-2.5 py-1 text-[length:var(--u5-fs-sm)] sm:grid-cols-2">
-            <div className="flex justify-between">
-              <span className="text-[var(--u5-ink-3)]">{tr("运营商线路")}</span>
-              <span className="font-medium text-[var(--u5-ink)]">{snap.router.ispDisplay || snap.router.ispName}</span>
+          {wanLines.length > 0 ? (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {wanLines.map((wl) => (
+                <div
+                  key={wl.iface}
+                  className="flex flex-col gap-2 rounded-xl border border-[var(--u5-hairline)] bg-[var(--u5-surface)] p-3.5 text-[length:var(--u5-fs-sm)]"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className={`h-2 w-2 rounded-full ${wl.online ? "bg-[var(--u5-ok)]" : "bg-[var(--u5-ink-3)]/40"}`} />
+                      <span className="font-semibold text-[var(--u5-ink)]">{wl.label}</span>
+                      <span className="u5-mono text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">
+                        {wl.device.toUpperCase()}
+                      </span>
+                    </div>
+                    <span className={`text-[length:var(--u5-fs-xs)] font-medium ${wl.online ? "text-[var(--u5-ok)]" : "text-[var(--u5-ink-3)]"}`}>
+                      {wl.online ? tr("PPPoE 在线") : tr("未拨号")}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-[length:var(--u5-fs-xs)]">
+                    <span className="text-[var(--u5-ink-3)]">{tr("运营商")}</span>
+                    <span className="truncate font-medium text-[var(--u5-ink)]">
+                      {wl.isp || (wl.iface === "wan" ? snap.router.ispDisplay : "—") || "—"}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-[length:var(--u5-fs-xs)]">
+                    <span className="text-[var(--u5-ink-3)]">{tr("公网 IPv4")}</span>
+                    <span className="u5-mono font-medium text-[var(--u5-ink)]">{wl.ip ? maskPublicIp(wl.ip, maskWanIp) : "—"}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-[length:var(--u5-fs-xs)]">
+                    <span className="text-[var(--u5-ink-3)]">{tr("实时速率")}</span>
+                    <span className="u5-mono text-[var(--u5-ink-2)]">
+                      ↑ {wl.txMbps >= 1 ? `${wl.txMbps.toFixed(1)} Mbps` : `${Math.round(wl.txMbps * 1000)} Kbps`} · ↓{" "}
+                      {wl.rxMbps >= 1 ? `${wl.rxMbps.toFixed(1)} Mbps` : `${Math.round(wl.rxMbps * 1000)} Kbps`}
+                    </span>
+                  </div>
+                </div>
+              ))}
             </div>
-            <div className="flex justify-between">
-              <span className="text-[var(--u5-ink-3)]">{tr("公网 IPv4")}</span>
-              <span className="u5-mono font-medium text-[var(--u5-ink)]">{snap.router.wanIp || "—"}</span>
+          ) : (
+            <div className="grid grid-cols-1 gap-x-8 gap-y-2.5 py-1 text-[length:var(--u5-fs-sm)] sm:grid-cols-2">
+              <div className="flex justify-between">
+                <span className="text-[var(--u5-ink-3)]">{tr("运营商线路")}</span>
+                <span className="font-medium text-[var(--u5-ink)]">{snap.router.ispDisplay || snap.router.ispName}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[var(--u5-ink-3)]">{tr("公网 IPv4")}</span>
+                <span className="u5-mono font-medium text-[var(--u5-ink)]">{snap.router.wanIp ? maskPublicIp(snap.router.wanIp, maskWanIp) : "—"}</span>
+              </div>
+              <div className="flex flex-col justify-between gap-1 [overflow-wrap:anywhere] md:flex-row">
+                <span className="text-[var(--u5-ink-3)]">{tr("IPv6 前缀")}</span>
+                <span className="u5-mono font-medium text-[var(--u5-ink)]">{snap.router.wanAddress?.ipv6Prefix || "—"}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[var(--u5-ink-3)]">{tr("当前拨号状态")}</span>
+                <span className="font-medium text-[var(--u5-ok)]">{snap.router.publicState}</span>
+              </div>
             </div>
-            <div className="flex flex-col justify-between gap-1 [overflow-wrap:anywhere] md:flex-row">
-              <span className="text-[var(--u5-ink-3)]">{tr("IPv6 前缀")}</span>
-              <span className="u5-mono font-medium text-[var(--u5-ink)]">{snap.router.wanAddress?.ipv6Prefix || "—"}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-[var(--u5-ink-3)]">{tr("当前拨号状态")}</span>
-              <span className="font-medium text-[var(--u5-ok)]">{snap.router.publicState}</span>
-            </div>
-          </div>
+          )}
         </section>
         <WanEventsPanel />
       </>
@@ -367,10 +413,11 @@ export function SettingsSectionBody({
   }
 
   if (active === "vpn") {
+    const isHeadscale = snap.tailscale.provider === "headscale";
     return (
       <section className="u5-m-card flex flex-col gap-4 p-4 lg:!rounded-none lg:!border-0 lg:!bg-transparent lg:p-0 lg:!shadow-none">
         <div className="flex items-center justify-between">
-          <span className="u5-sec-title">{tr("Tailscale 子网路由")}</span>
+          <span className="u5-sec-title">{isHeadscale ? tr("Headscale 私有组网") : tr("Tailscale 子网路由")}</span>
           <span
             className={`u5-badge ${
               snap.tailscale.online
@@ -383,22 +430,55 @@ export function SettingsSectionBody({
         </div>
         <div className="grid grid-cols-1 gap-x-8 gap-y-3 py-1 text-[length:var(--u5-fs-sm)] sm:grid-cols-2">
           <div className="flex items-center justify-between gap-3">
-            <span className="shrink-0 whitespace-nowrap text-[var(--u5-ink-3)]">{tr("子网路由宣告")}</span>
+            <span className="shrink-0 whitespace-nowrap text-[var(--u5-ink-3)]">
+              {isHeadscale ? tr("组网网段") : tr("子网路由宣告")}
+            </span>
             <span className="u5-mono truncate text-right font-medium text-[var(--u5-ink)]">{snap.tailscale.subnet || "—"}</span>
           </div>
           <div className="flex items-center justify-between gap-3">
-            <span className="shrink-0 whitespace-nowrap text-[var(--u5-ink-3)]">{tr("Tailscale 版本")}</span>
+            <span className="shrink-0 whitespace-nowrap text-[var(--u5-ink-3)]">
+              {isHeadscale ? tr("控制面类型") : tr("Tailscale 版本")}
+            </span>
             <span className="u5-mono truncate text-right text-[var(--u5-ink)]">{snap.tailscale.version || "—"}</span>
           </div>
           <div className="flex items-center justify-between gap-3">
-            <span className="shrink-0 whitespace-nowrap text-[var(--u5-ink-3)]">{tr("直连节点")}</span>
-            <span className="u5-mono whitespace-nowrap text-[var(--u5-ok)]">{tr("{0} 台", snap.tailscale.directPeers)}</span>
+            <span className="shrink-0 whitespace-nowrap text-[var(--u5-ink-3)]">
+              {isHeadscale ? tr("在线节点") : tr("直连节点")}
+            </span>
+            <span className="u5-mono whitespace-nowrap text-[var(--u5-ok)]">{tr("{0} 台", snap.tailscale.directPeers ?? 0)}</span>
           </div>
           <div className="flex items-center justify-between gap-3">
-            <span className="shrink-0 whitespace-nowrap text-[var(--u5-ink-3)]">{tr("中继节点")}</span>
-            <span className="u5-mono whitespace-nowrap text-[var(--u5-ink-2)]">{tr("{0} 台", snap.tailscale.relayPeers)}</span>
+            <span className="shrink-0 whitespace-nowrap text-[var(--u5-ink-3)]">
+              {isHeadscale ? tr("离线节点") : tr("中继节点")}
+            </span>
+            <span className="u5-mono whitespace-nowrap text-[var(--u5-ink-2)]">{tr("{0} 台", snap.tailscale.relayPeers ?? 0)}</span>
           </div>
         </div>
+        {snap.tailscale.nodes && snap.tailscale.nodes.length > 0 && (
+          <div className="flex flex-col gap-2 border-t border-[var(--u5-hairline)] pt-3">
+            <span className="text-[length:var(--u5-fs-xs)] font-medium text-[var(--u5-ink-3)]">
+              {tr("已注册设备 ({0})", snap.tailscale.nodes.length)}
+            </span>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {snap.tailscale.nodes.map((n) => (
+                <div
+                  key={n.id}
+                  className="flex items-center justify-between gap-3 rounded-lg border border-[var(--u5-hairline)] px-3 py-2 text-[length:var(--u5-fs-xs)]"
+                >
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span
+                      className={`h-2 w-2 shrink-0 rounded-full ${
+                        n.online ? "bg-[var(--u5-ok)]" : "bg-[var(--u5-ink-3)]/40"
+                      }`}
+                    />
+                    <span className="truncate font-medium text-[var(--u5-ink)]">{n.name}</span>
+                  </div>
+                  <span className="u5-mono shrink-0 text-[var(--u5-ink-2)]">{n.ip}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </section>
     );
   }

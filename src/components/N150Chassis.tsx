@@ -498,19 +498,21 @@ function Face({ front, ports, io, online, still, artPrefix }: PanelProps & { fro
               <path d="M-12 9L-6 15M10 11L13 7" stroke="#bcbfc4" strokeWidth="3" />
             </>,
           )}
-          {rearKeys.slice(1).map((id, i) =>
-            hit(
+          {rearKeys.slice(1).map((id, i) => {
+            const port = ports.find((p) => p.id.toUpperCase() === id);
+            const shortLabel = port?.role && port.role !== "UNUSED" ? port.role : id;
+            return hit(
               id,
               jackX(i),
               jackY,
               91,
               83,
               <>
-                <text y="-46">{id}</text>
-                <Jack port={ports.find((p) => p.id === id)} still={still} />
+                <text y="-46">{shortLabel}</text>
+                <Jack port={port} still={still} />
               </>,
-            ),
-          )}
+            );
+          })}
           <use href="#bk-screw" transform="translate(682 387) rotate(-13) scale(1.14)" />
         </>
       )}
@@ -635,7 +637,7 @@ function N150InteractiveChassis({ view, rpm, manual = false, onCamera, select, .
               y={jackY - 4}
               spread={(index - 2.5) * 10}
               plugged={up}
-              isWan={id === "ETH0"}
+              isWan={Boolean(port?.role && port.role.toUpperCase().startsWith("WAN"))}
               rxMbps={up && port?.ratesValid ? port.rxMbps : undefined}
               txMbps={up && port?.ratesValid ? port.txMbps : undefined}
             />
@@ -685,7 +687,7 @@ export function N150Chassis(props: ChassisProps) {
                     y={jackY - 4}
                     spread={(index - 2.5) * 10}
                     plugged={up}
-                    isWan={id === "ETH0"}
+                    isWan={Boolean(port?.role && port.role.toUpperCase().startsWith("WAN"))}
                     rxMbps={up && port?.ratesValid ? port.rxMbps : undefined}
                     txMbps={up && port?.ratesValid ? port.txMbps : undefined}
                     staticProject={staticProject}

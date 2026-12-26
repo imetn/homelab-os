@@ -111,8 +111,23 @@ type TrafficTotals struct {
 	Proxy uint64 `json:"proxy"`
 }
 
+type WanLineTelemetry struct {
+	Iface     string  `json:"iface"`
+	Label     string  `json:"label"`
+	Device    string  `json:"device"`
+	L3Device  string  `json:"l3Device,omitempty"`
+	IP        string  `json:"ip"`
+	ISP       string  `json:"isp,omitempty"`
+	CarrierID string  `json:"carrierId,omitempty"`
+	Online    bool    `json:"online"`
+	RxMbps    float64 `json:"rxMbps"`
+	TxMbps    float64 `json:"txMbps"`
+}
+
 type SystemTelemetry struct {
 	Host           string               `json:"host"`
+	Model          string               `json:"model,omitempty"`
+	CPUModel       string               `json:"cpuModel,omitempty"`
 	OSVersion      string               `json:"osVersion"`
 	KernelVersion  string               `json:"kernelVersion"`
 	CPUPct         *float64             `json:"cpuPct"`
@@ -125,6 +140,7 @@ type SystemTelemetry struct {
 	Load1          *float64             `json:"load1"`
 	LanIP          string               `json:"lanIp,omitempty"`
 	WanIP          string               `json:"wanIp"`
+	WanLines       []WanLineTelemetry   `json:"wanLines,omitempty"`
 	WanAddress     *WANAddressSummary   `json:"wanAddress,omitempty"`
 	WanISP         string               `json:"wanIsp,omitempty"`
 	WanASN         string               `json:"wanAsn,omitempty"`
@@ -139,14 +155,19 @@ type SystemTelemetry struct {
 }
 
 type PortTelemetry struct {
-	ID         string   `json:"id"`
-	Status     string   `json:"status"`
-	SpeedMbps  *int     `json:"speedMbps"`
-	Duplex     string   `json:"duplex"`
-	RxMbps     *float64 `json:"rxMbps"`
-	TxMbps     *float64 `json:"txMbps"`
-	CRCErrors  uint64   `json:"crcErrors"`
-	RatesValid bool     `json:"ratesValid"`
+	ID          string   `json:"id"`
+	Role        string   `json:"role,omitempty"`
+	Label       string   `json:"label,omitempty"`
+	Zone        string   `json:"zone,omitempty"`
+	VlanLabel   string   `json:"vlanLabel,omitempty"`
+	ConnectedTo string   `json:"connectedTo,omitempty"`
+	Status      string   `json:"status"`
+	SpeedMbps   *int     `json:"speedMbps"`
+	Duplex      string   `json:"duplex"`
+	RxMbps      *float64 `json:"rxMbps"`
+	TxMbps      *float64 `json:"txMbps"`
+	CRCErrors   uint64   `json:"crcErrors"`
+	RatesValid  bool     `json:"ratesValid"`
 }
 
 type DiskTelemetry struct {
@@ -177,6 +198,7 @@ type ClientTelemetry struct {
 	Band          string    `json:"band"`
 	SSID          string    `json:"ssid,omitempty"`
 	UplinkNode    string    `json:"uplinkNode"`
+	SwitchPort    string    `json:"switchPort,omitempty"`
 	SignalDbm     int       `json:"signalDbm,omitempty"`
 	SNR           int       `json:"snr,omitempty"`
 	LinkSpeedMbps int       `json:"linkSpeedMbps,omitempty"`
@@ -262,12 +284,49 @@ type MihomoTelemetry struct {
 	RuleProviders    []MihomoRuleProvider       `json:"ruleProviders,omitempty"`
 }
 
+type HeadscaleNode struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	IP       string `json:"ip"`
+	Online   bool   `json:"online"`
+	LastSeen string `json:"lastSeen,omitempty"`
+	User     string `json:"user,omitempty"`
+}
+
 type TailscaleTelemetry struct {
-	Online      bool   `json:"online"`
-	IP          string `json:"ip"`
-	Version     string `json:"version"`
-	DirectPeers int    `json:"directPeers"`
-	RelayPeers  int    `json:"relayPeers"`
+	Provider    string          `json:"provider,omitempty"`
+	Online      bool            `json:"online"`
+	IP          string          `json:"ip"`
+	Subnet      string          `json:"subnet,omitempty"`
+	Version     string          `json:"version"`
+	DirectPeers int             `json:"directPeers"`
+	RelayPeers  int             `json:"relayPeers"`
+	Nodes       []HeadscaleNode `json:"nodes,omitempty"`
+}
+
+type PVEGuestTelemetry struct {
+	VMID      int     `json:"vmid"`
+	Type      string  `json:"type"` // "qemu" | "lxc"
+	Name      string  `json:"name"`
+	Status    string  `json:"status"`
+	IP        string  `json:"ip,omitempty"`
+	CPUPct    float64 `json:"cpuPct"`
+	CPUs      int     `json:"cpus"`
+	MemUsedGB float64 `json:"memUsedGb"`
+	MemMaxGB  float64 `json:"memMaxGb"`
+	UptimeSec int64   `json:"uptimeSec"`
+}
+
+type PVETelemetry struct {
+	Online     bool                `json:"online"`
+	Node       string              `json:"node"`
+	CPUPct     float64             `json:"cpuPct"`
+	CPUCores   int                 `json:"cpuCores"`
+	MemUsedGB  float64             `json:"memUsedGb"`
+	MemTotalGB float64             `json:"memTotalGb"`
+	UptimeSec  int64               `json:"uptimeSec"`
+	PowerW     *float64            `json:"powerW,omitempty"`
+	Guests     []PVEGuestTelemetry `json:"guests,omitempty"`
 }
 
 type HostServiceTelemetry struct {
@@ -320,12 +379,27 @@ type APNodeTelemetry struct {
 	Online            bool   `json:"online"`
 }
 
+type SwitchNodeTelemetry struct {
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	Model        string `json:"model,omitempty"`
+	Location     string `json:"location,omitempty"`
+	IP           string `json:"ip,omitempty"`
+	MAC          string `json:"mac,omitempty"`
+	UplinkNode   string `json:"uplinkNode,omitempty"`
+	UplinkPort   string `json:"uplinkPort,omitempty"`
+	ClientsCount int    `json:"clientsCount"`
+	Online       bool   `json:"online"`
+}
+
 type TelemetrySnapshot struct {
-	ActiveApps *ActiveAppsSummary `json:"activeApps,omitempty"`
-	Traffic24h *TrafficTotals     `json:"traffic24h,omitempty"`
-	WANRates   []RateSample       `json:"wanRates"`
-	WANHours   []WANHour          `json:"wanHours"`
-	APNodes    []APNodeTelemetry  `json:"apNodes,omitempty"`
+	ActiveApps  *ActiveAppsSummary    `json:"activeApps,omitempty"`
+	Traffic24h  *TrafficTotals        `json:"traffic24h,omitempty"`
+	WANRates     []RateSample            `json:"wanRates"`
+	WANLineRates map[string][]RateSample `json:"wanLineRates,omitempty"`
+	WANHours     []WANHour               `json:"wanHours"`
+	APNodes     []APNodeTelemetry     `json:"apNodes,omitempty"`
+	SwitchNodes []SwitchNodeTelemetry `json:"switchNodes,omitempty"`
 	Mode       string             `json:"mode"`
 	Compact    bool               `json:"compact,omitempty"`
 	Timestamp  int64              `json:"timestamp"`
@@ -340,6 +414,7 @@ type TelemetrySnapshot struct {
 	ProxyView *config.ProxyViewConfig `json:"proxyView,omitempty"`
 	Mihomo    MihomoTelemetry         `json:"mihomo"`
 	Tailscale TailscaleTelemetry      `json:"tailscale"`
+	PVE       *PVETelemetry           `json:"pve,omitempty"`
 	Services  []HostServiceTelemetry  `json:"services"`
 	SQM       SQMTelemetry            `json:"sqm"`
 }

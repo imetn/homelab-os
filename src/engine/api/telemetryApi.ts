@@ -86,6 +86,7 @@ function sanitizeLiveTelemetryPayload(obj: Record<string, unknown>): LiveTelemet
     }
   }
   if (obj.tailscale !== undefined && !isRecord(obj.tailscale)) out.tailscale = undefined;
+  if (obj.pve !== undefined && !isRecord(obj.pve)) out.pve = undefined;
   if (obj.sqm !== undefined && !isRecord(obj.sqm)) out.sqm = undefined;
   if (obj.activeApps !== undefined) {
     if (

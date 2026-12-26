@@ -326,7 +326,7 @@ export function HardwareGlyph({
               fontFamily="system-ui, sans-serif"
               transform={`rotate(${BE6500_GEOM.logoAngle} ${BE6500_GEOM.logoP[0]} ${BE6500_GEOM.logoP[1]})`}
             >
-              XIAOMI
+              AP
             </text>
           </svg>
         );
@@ -418,7 +418,7 @@ export function HardwareGlyph({
               fontFamily="system-ui, sans-serif"
               transform={`rotate(${RD15_GEOM.logoAngle} ${RD15_GEOM.logoP[0]} ${RD15_GEOM.logoP[1]})`}
             >
-              xiaomi
+              MESH
             </text>
             <line
               x1={RD15_GEOM.ledL[0]}
@@ -1015,6 +1015,29 @@ export function HardwareGlyph({
           </svg>
         );
 
+      case "water-dispenser":
+        // Wall-Mounted Hot/Cold Water Dispenser (壁挂管线机)
+        return (
+          <svg viewBox="0 0 48 48" className="h-10 w-10 drop-shadow-[0_2px_4px_rgba(15,23,42,0.14)]" aria-label={tr("智能管线机")}>
+            {/* Slim wall-mounted white body */}
+            <rect x="11" y="6" width="26" height="36" rx="4" fill="#f8fafc" stroke="#cbd5e1" strokeWidth="1.2" />
+            {/* Top dark touch display with temp indicator */}
+            <rect x="14.5" y="9.5" width="19" height="7.5" rx="2" fill="#0f172a" />
+            <circle cx="19" cy="13.2" r="1.2" fill="#f97316" />
+            <circle cx="24" cy="13.2" r="1.2" fill="#38bdf8" />
+            <line x1="27.5" y1="13.2" x2="31" y2="13.2" stroke="#94a3b8" strokeWidth="1.3" strokeLinecap="round" />
+            {/* Recessed dispensing bay */}
+            <rect x="15" y="19.5" width="18" height="16.5" rx="2" fill="#e2e8f0" stroke="#cbd5e1" strokeWidth="0.8" />
+            {/* Spout + water stream */}
+            <rect x="22" y="19.5" width="4" height="3.2" rx="0.8" fill="#475569" />
+            <line x1="24" y1="23.5" x2="24" y2="27.5" stroke="#38bdf8" strokeWidth="1.4" strokeLinecap="round" />
+            {/* Cup inside bay */}
+            <path d="M19.5 28.5 H28.5 L27.3 35 H20.7 Z" fill="#ffffff" stroke="#64748b" strokeWidth="1" />
+            {/* Drip tray */}
+            <rect x="14" y="36.2" width="20" height="2.4" rx="1" fill="#64748b" />
+          </svg>
+        );
+
       case "water-purifier":
         // Viomi Under-Sink RO Water Purifier (云米智能净水器)
         return (
@@ -1348,6 +1371,81 @@ export function HardwareGlyph({
           <svg viewBox="0 0 48 48" className={productClass} aria-label={tr("家电")}>
             <rect x="9" y="6" width="30" height="36" rx="5" fill="#e2e8f0" stroke="#94a3b8" />
             <path d="M18 19a8 8 0 1 0 12 0m-6-5v10" stroke="#64748b" strokeWidth="3" strokeLinecap="round" fill="none" />
+          </svg>
+        );
+
+      case "nas":
+        // Multi-bay NAS (Synology / QNAP 4-bay enclosure)
+        return (
+          <svg viewBox="0 0 48 48" className="h-10 w-10 drop-shadow-[0_2px_4px_rgba(15,23,42,0.18)]" aria-label={tr("NAS 存储服务器")}>
+            <rect x="7" y="10" width="34" height="28" rx="4" fill="#1e293b" stroke="#475569" strokeWidth="1.2" />
+            {[11, 17, 23, 29].map((x) => (
+              <g key={x}>
+                <rect x={x} y="14" width="4.4" height="19" rx="1" fill="#0f172a" stroke="#64748b" strokeWidth="0.7" />
+                <circle cx={x + 2.2} cy="16.5" r="0.8" fill="#22c55e" />
+                <line x1={x + 1.2} y1="29" x2={x + 3.2} y2="29" stroke="#64748b" strokeWidth="0.9" strokeLinecap="round" />
+              </g>
+            ))}
+            <circle cx="37" cy="16.5" r="1.3" fill="#38bdf8" />
+            <circle cx="37" cy="21" r="1" fill="#22c55e" />
+          </svg>
+        );
+
+      case "server":
+        // Rack / Virtualization Server (PVE / Linux Host)
+        return (
+          <svg viewBox="0 0 48 48" className="h-10 w-10 drop-shadow-[0_2px_4px_rgba(15,23,42,0.18)]" aria-label={tr("服务器")}>
+            <rect x="6" y="10" width="36" height="12" rx="2.5" fill="#1e293b" stroke="#475569" strokeWidth="1.1" />
+            <rect x="6" y="25" width="36" height="12" rx="2.5" fill="#1e293b" stroke="#475569" strokeWidth="1.1" />
+            <circle cx="11" cy="16" r="1.4" fill="#22c55e" />
+            <circle cx="15.5" cy="16" r="1.1" fill="#38bdf8" />
+            <line x1="21" y1="16" x2="37" y2="16" stroke="#64748b" strokeWidth="1.4" strokeLinecap="round" strokeDasharray="2 2.5" />
+            <circle cx="11" cy="31" r="1.4" fill="#22c55e" />
+            <circle cx="15.5" cy="31" r="1.1" fill="#94a3b8" />
+            <line x1="21" y1="31" x2="37" y2="31" stroke="#64748b" strokeWidth="1.4" strokeLinecap="round" strokeDasharray="2 2.5" />
+          </svg>
+        );
+
+      case "printer":
+        // Wireless Printer (Epson / Canon / HP)
+        return (
+          <svg viewBox="0 0 48 48" className="h-10 w-10 drop-shadow-[0_2px_4px_rgba(15,23,42,0.14)]" aria-label={tr("打印机")}>
+            <rect x="14" y="8" width="20" height="10" rx="1.5" fill="#f8fafc" stroke="#94a3b8" strokeWidth="1.1" />
+            <rect x="7" y="16" width="34" height="17" rx="3.5" fill="#e2e8f0" stroke="#64748b" strokeWidth="1.2" />
+            <rect x="13" y="27" width="22" height="11" rx="1.5" fill="#ffffff" stroke="#94a3b8" strokeWidth="1.1" />
+            <line x1="17" y1="31" x2="31" y2="31" stroke="#cbd5e1" strokeWidth="1.3" strokeLinecap="round" />
+            <line x1="17" y1="34.5" x2="27" y2="34.5" stroke="#cbd5e1" strokeWidth="1.3" strokeLinecap="round" />
+            <circle cx="35.5" cy="21" r="1.4" fill="#22c55e" />
+          </svg>
+        );
+
+      case "unknown":
+        // Clean neutral fallback icon for unrecognized network devices
+        return (
+          <svg viewBox="0 0 48 48" className="h-10 w-10 drop-shadow-[0_2px_4px_rgba(15,23,42,0.1)]" aria-label={tr("网络设备")}>
+            <rect x="9" y="11" width="30" height="26" rx="6" fill="#f1f5f9" stroke="#94a3b8" strokeWidth="1.2" />
+            <circle cx="24" cy="24" r="6" fill="none" stroke="#64748b" strokeWidth="1.4" />
+            <circle cx="24" cy="24" r="2" fill="#64748b" />
+            <line x1="14" y1="24" x2="18" y2="24" stroke="#94a3b8" strokeWidth="1.3" strokeLinecap="round" />
+            <line x1="30" y1="24" x2="34" y2="24" stroke="#94a3b8" strokeWidth="1.3" strokeLinecap="round" />
+          </svg>
+        );
+
+      case "network-switch":
+        // Managed Ethernet Switch (8-port metallic chassis with RJ45 jacks & link LEDs)
+        return (
+          <svg viewBox="0 0 48 48" className="h-10 w-10 drop-shadow-[0_2px_4px_rgba(15,23,42,0.18)]" aria-label={tr("网管交换机")}>
+            <rect x="4" y="15" width="40" height="18" rx="3.5" fill="#1e293b" stroke="#475569" strokeWidth="1.2" />
+            <rect x="5.5" y="16.5" width="37" height="3" rx="1.2" fill="#334155" opacity="0.7" />
+            {/* Power LED */}
+            <circle cx="8.5" cy="24" r="1.4" fill="#22c55e" />
+            {/* 6 visible RJ45 ports with status LEDs */}
+            {[13, 18, 23, 28, 33, 38].map((x, idx) => (
+              <g key={x}>
+                <rect x={x} y="22.5" width="3.6" height="5.5" rx="0.6" fill="#0f172a" stroke="#64748b" strokeWidth="0.7" />
+                <circle cx={x + 1.8} cy="21" r="0.8" fill={idx < 4 ? "#22c55e" : "#64748b"} />
+              </g>
+            ))}
           </svg>
         );
 

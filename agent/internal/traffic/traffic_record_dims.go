@@ -336,25 +336,14 @@ func (tc *Collector) decayAndBlendClientRatesLocked(dtSec float64, tick *traffic
 	for k := range tick.clientUp {
 		seenKeys[k] = struct{}{}
 	}
-	for k, prev := range tc.clientLive {
+	for k := range tc.clientLive {
 		if _, active := seenKeys[k]; !active {
-			nr := prev[0] * 0.55
-			nt := prev[1] * 0.55
-			if nr < 0.00008 && nt < 0.00008 {
-				delete(tc.clientLive, k)
-			} else {
-				tc.clientLive[k] = [2]float64{nr, nt}
-			}
+			delete(tc.clientLive, k)
 		}
 	}
 	for k := range seenKeys {
 		rxM := (float64(tick.clientDown[k]) * 8.0) / dtSec / 1_000_000.0
 		txM := (float64(tick.clientUp[k]) * 8.0) / dtSec / 1_000_000.0
-		prev := tc.clientLive[k]
-		if prev[0] > 0 || prev[1] > 0 {
-			rxM = rxM*0.7 + prev[0]*0.3
-			txM = txM*0.7 + prev[1]*0.3
-		}
 		tc.clientLive[k] = [2]float64{rxM, txM}
 	}
 }
