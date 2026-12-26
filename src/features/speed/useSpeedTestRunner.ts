@@ -324,41 +324,57 @@ async function executeLanSpeedTest(
     }
 
     setRunState((prev) => ({ ...prev, stage: "up", phaseText: tr("内网上传测速中…") }));
-    const UL_BUDGET_MS = 3000;
+    const UL_BUDGET_MS = 3500;
     const ulStart = performance.now();
     let ulBytes = 0;
     let ulOkCount = 0;
     let ulLastError: string | null = null;
-    const payload = new Uint8Array(2 * 1024 * 1024);
+    const payload = new Uint8Array(4 * 1024 * 1024);
     const ulPoints: SpeedSample[] = [];
-    while (!ctrl.signal.aborted && performance.now() - ulStart < UL_BUDGET_MS) {
-      const remainingMs = UL_BUDGET_MS - (performance.now() - ulStart);
-      const reqTimeoutMs = Math.max(2_000, Math.min(15_000, Math.ceil(remainingMs) + 2_000));
-      const cStart = performance.now();
-      try {
-        const res = await httpRaw(`/api/v1/lan-speed/up?t=${Date.now()}`, {
-          method: "POST",
-          body: payload,
-          signal: ctrl.signal,
-          timeoutMs: reqTimeoutMs,
-        });
-        if (!res.ok) {
-          ulLastError = tr("内网上传测速失败 (HTTP {0})", res.status);
+    let lastUlTick = ulStart;
+    let lastUlBytes = 0;
+    const ulSampleId = window.setInterval(() => {
+      if (ulOkCount === 0) return;
+      const now = performance.now();
+      const dt = Math.max(1, now - lastUlTick);
+      const deltaBytes = ulBytes - lastUlBytes;
+      if (deltaBytes <= 0) return;
+      const mbps = +((deltaBytes * 8) / 1000 / dt).toFixed(1);
+      lastUlTick = now;
+      lastUlBytes = ulBytes;
+      const sampleMs = Math.max((ulPoints[ulPoints.length - 1]?.ms ?? 0) + 1, Math.round(now - ulStart));
+      ulPoints.push({ ms: sampleMs, mbps });
+      const upSamples = [...ulPoints];
+      setLive((prev) => ({ ...prev, up: rollingAverageMbps(upSamples) ?? mbps, upSamples }));
+    }, 200);
+
+    const ulWorker = async (idx: number) => {
+      while (!ctrl.signal.aborted && performance.now() - ulStart < UL_BUDGET_MS) {
+        const remainingMs = UL_BUDGET_MS - (performance.now() - ulStart);
+        const reqTimeoutMs = Math.max(2_000, Math.min(15_000, Math.ceil(remainingMs) + 3_000));
+        try {
+          const res = await httpRaw(`/api/v1/lan-speed/up?w=${idx}&t=${Date.now()}`, {
+            method: "POST",
+            body: payload,
+            signal: ctrl.signal,
+            timeoutMs: reqTimeoutMs,
+          });
+          if (!res.ok) {
+            ulLastError = tr("内网上传测速失败 (HTTP {0})", res.status);
+            break;
+          }
+          ulOkCount += 1;
+          ulBytes += payload.byteLength;
+        } catch (err) {
+          if (ctrl.signal.aborted) return;
+          ulLastError = err instanceof Error ? err.message : tr("内网上传测速失败");
           break;
         }
-        ulOkCount += 1;
-        ulBytes += payload.byteLength;
-        const mbps = +((payload.byteLength * 8) / 1000 / Math.max(1, performance.now() - cStart)).toFixed(1);
-        const sampleMs = Math.max((ulPoints[ulPoints.length - 1]?.ms ?? 0) + 1, Math.round(performance.now() - ulStart));
-        ulPoints.push({ ms: sampleMs, mbps });
-        const upSamples = [...ulPoints];
-        setLive((prev) => ({ ...prev, up: rollingAverageMbps(upSamples) ?? mbps, upSamples }));
-      } catch (err) {
-        if (ctrl.signal.aborted) return;
-        ulLastError = err instanceof Error ? err.message : tr("内网上传测速失败");
-        break;
       }
-    }
+    };
+
+    await Promise.all([ulWorker(0), ulWorker(1), ulWorker(2)]);
+    window.clearInterval(ulSampleId);
     if (ctrl.signal.aborted) return;
 
     const ulSucceeded = ulOkCount > 0 && ulBytes > 0;
