@@ -47,11 +47,24 @@ export function mergeLiveTelemetry(
       : ({} as LiveTelemetryPayload["system"]);
   const sampledAt = finiteNum(live?.timestamp) ?? Date.now();
   const rawPorts = Array.isArray(live?.ports) ? live.ports : [];
-  const wanPort = rawPorts.find(
-    (p) => p && typeof p === "object" && typeof p.id === "string" && p.id.toLowerCase() === "eth0"
+  const wanPorts = rawPorts.filter(
+    (p) =>
+      p &&
+      typeof p === "object" &&
+      typeof p.id === "string" &&
+      (typeof (p as { role?: string }).role === "string"
+        ? (p as { role?: string }).role!.toUpperCase().startsWith("WAN")
+        : p.id.toLowerCase() === "eth1")
   );
-  const downMbps = wanPort && wanPort.ratesValid !== false ? finiteNum(wanPort.rxMbps) : undefined;
-  const upMbps = wanPort && wanPort.ratesValid !== false ? finiteNum(wanPort.txMbps) : undefined;
+  const validWanPorts = wanPorts.filter((p) => p.ratesValid !== false);
+  const downMbps =
+    validWanPorts.length > 0
+      ? validWanPorts.reduce((sum, p) => sum + (finiteNum(p.rxMbps) ?? 0), 0)
+      : undefined;
+  const upMbps =
+    validWanPorts.length > 0
+      ? validWanPorts.reduce((sum, p) => sum + (finiteNum(p.txMbps) ?? 0), 0)
+      : undefined;
   const latMs = finiteNum(sys.wanLatencyMs);
 
   const cpu = finiteNum(sys.cpuPct);
@@ -77,6 +90,8 @@ export function mergeLiveTelemetry(
 
   const nextRouterRaw = {
     ...base.router,
+    model: (typeof (sys as { model?: string }).model === "string" && (sys as { model?: string }).model) || base.router.model,
+    cpuModel: (typeof (sys as { cpuModel?: string }).cpuModel === "string" && (sys as { cpuModel?: string }).cpuModel) || base.router.cpuModel,
     osVersion: (typeof sys.osVersion === "string" && sys.osVersion) || base.router.osVersion,
     kernelVersion:
       typeof sys.kernelVersion === "string" && sys.kernelVersion
@@ -102,9 +117,47 @@ export function mergeLiveTelemetry(
     powerWatts: finiteNum(sys.cpuPowerW),
     wan1DownMbps: downMbps,
     wan1UpMbps: upMbps,
+    ispPeakMbps: (() => {
+      const rawWanRates = Array.isArray(live?.wanRates) ? live.wanRates : [];
+      let peak = typeof downMbps === "number" ? downMbps : 0;
+      for (const r of rawWanRates) {
+        if (r && typeof r === "object" && typeof r.down === "number" && Number.isFinite(r.down)) {
+          const mbps = (r.down * 8) / 1_000_000;
+          if (mbps > peak) peak = mbps;
+        }
+      }
+      return peak > 0 ? Math.max(peak, base.router.ispPeakMbps || 0) : base.router.ispPeakMbps || 0;
+    })(),
+    ispPeakUpMbps: (() => {
+      const rawWanRates = Array.isArray(live?.wanRates) ? live.wanRates : [];
+      let peak = typeof upMbps === "number" ? upMbps : 0;
+      for (const r of rawWanRates) {
+        if (r && typeof r === "object" && typeof r.up === "number" && Number.isFinite(r.up)) {
+          const mbps = (r.up * 8) / 1_000_000;
+          if (mbps > peak) peak = mbps;
+        }
+      }
+      return peak > 0 ? Math.max(peak, base.router.ispPeakUpMbps || 0) : base.router.ispPeakUpMbps || 0;
+    })(),
     wan1LatencyMs: latMs,
     carrierHopMs: finiteNum(sys.wanHopMs),
     wanIp: wanIpStr,
+    wanLines: Array.isArray(sys.wanLines)
+      ? sys.wanLines
+          .filter((wl) => wl && typeof wl === "object" && typeof wl.iface === "string")
+          .map((wl) => ({
+            iface: wl.iface,
+            label: typeof wl.label === "string" && wl.label ? wl.label : wl.iface.toUpperCase(),
+            device: typeof wl.device === "string" ? wl.device : "",
+            l3Device: typeof wl.l3Device === "string" ? wl.l3Device : undefined,
+            ip: typeof wl.ip === "string" ? wl.ip : "",
+            isp: typeof wl.isp === "string" && wl.isp ? wl.isp : undefined,
+            carrierId: typeof wl.carrierId === "string" && wl.carrierId ? wl.carrierId : undefined,
+            online: Boolean(wl.online),
+            rxMbps: finiteNum(wl.rxMbps) ?? 0,
+            txMbps: finiteNum(wl.txMbps) ?? 0,
+          }))
+      : undefined,
     wanAddress: wanIpStr ? sys.wanAddress : undefined,
     ispName: wanLabel,
     ispDisplay: typeof sys.wanIsp === "string" && sys.wanIsp ? sys.wanIsp : undefined,
@@ -470,24 +523,70 @@ export function mergeLiveTelemetry(
       };
   const nextMihomo = reuseObjectIfEqual(base.mihomo, nextMihomoRaw, 3);
 
+  const tsProvider = typeof tailscaleRaw?.provider === "string" ? tailscaleRaw.provider : undefined;
   const cleanTailscaleVersion =
     typeof tailscaleRaw?.version === "string" && tailscaleRaw.version
-      ? `v${tailscaleRaw.version.replace(/^v/i, "").split("-")[0]}`
+      ? tsProvider === "headscale"
+        ? tailscaleRaw.version
+        : `v${tailscaleRaw.version.replace(/^v/i, "").split("-")[0]}`
       : "--";
-  const nextTailscale = reuseObjectIfEqual(
-    base.tailscale,
-    {
-      online: Boolean(tailscaleRaw?.online),
-      version: cleanTailscaleVersion,
-      subnet: typeof tailscaleRaw?.subnet === "string" ? tailscaleRaw.subnet : "",
-      peersOnline: finiteNum(tailscaleRaw?.peersOnline),
-      directPeers: finiteNum(tailscaleRaw?.directPeers),
-      relayPeers: finiteNum(tailscaleRaw?.relayPeers),
-      rxMbps: finiteNum(tailscaleRaw?.rxMbps),
-      txMbps: finiteNum(tailscaleRaw?.txMbps),
-    },
-    2,
-  );
+  const rawTsNodes = Array.isArray(tailscaleRaw?.nodes) ? tailscaleRaw.nodes : [];
+  const nextTsNodes = rawTsNodes
+    .filter((n) => n && typeof n === "object" && typeof n.name === "string")
+    .map((n) => ({
+      id: String(n.id ?? n.name),
+      name: String(n.name),
+      ip: typeof n.ip === "string" ? n.ip : "",
+      online: Boolean(n.online),
+      lastSeen: typeof n.lastSeen === "string" ? n.lastSeen : undefined,
+      user: typeof n.user === "string" ? n.user : undefined,
+    }));
+  const nextTailscale = {
+    provider: tsProvider,
+    online: Boolean(tailscaleRaw?.online),
+    ip: typeof tailscaleRaw?.ip === "string" ? tailscaleRaw.ip : undefined,
+    version: cleanTailscaleVersion,
+    subnet: typeof tailscaleRaw?.subnet === "string" ? tailscaleRaw.subnet : (typeof tailscaleRaw?.ip === "string" ? tailscaleRaw.ip : ""),
+    peersOnline: finiteNum(tailscaleRaw?.peersOnline),
+    directPeers: finiteNum(tailscaleRaw?.directPeers),
+    relayPeers: finiteNum(tailscaleRaw?.relayPeers),
+    rxMbps: finiteNum(tailscaleRaw?.rxMbps),
+    txMbps: finiteNum(tailscaleRaw?.txMbps),
+    nodes: nextTsNodes.length > 0 ? nextTsNodes : undefined,
+  };
+
+  const pveRaw =
+    live?.pve && typeof live.pve === "object" && !Array.isArray(live.pve)
+      ? live.pve
+      : undefined;
+  const nextPve = pveRaw
+    ? {
+        online: Boolean(pveRaw.online),
+        node: typeof pveRaw.node === "string" && pveRaw.node ? pveRaw.node : "pve",
+        cpuPct: finiteNum(pveRaw.cpuPct) ?? 0,
+        cpuCores: finiteNum(pveRaw.cpuCores) ?? 0,
+        memUsedGb: finiteNum(pveRaw.memUsedGb) ?? 0,
+        memTotalGb: finiteNum(pveRaw.memTotalGb) ?? 0,
+        uptimeSec: finiteNum(pveRaw.uptimeSec) ?? 0,
+        powerW: finiteNum(pveRaw.powerW),
+        guests: Array.isArray(pveRaw.guests)
+          ? pveRaw.guests
+              .filter((g) => g && typeof g === "object" && typeof g.vmid === "number")
+              .map((g) => ({
+                vmid: g.vmid,
+                type: g.type === "lxc" ? ("lxc" as const) : ("qemu" as const),
+                name: typeof g.name === "string" ? g.name : `VM ${g.vmid}`,
+                status: typeof g.status === "string" ? g.status : "stopped",
+                ip: typeof g.ip === "string" && g.ip ? g.ip : undefined,
+                cpuPct: finiteNum(g.cpuPct) ?? 0,
+                cpus: finiteNum(g.cpus) ?? 0,
+                memUsedGb: finiteNum(g.memUsedGb) ?? 0,
+                memMaxGb: finiteNum(g.memMaxGb) ?? 0,
+                uptimeSec: finiteNum(g.uptimeSec) ?? 0,
+              }))
+          : [],
+      }
+    : undefined;
 
   const rawServices = Array.isArray(live?.services) ? live.services : [];
   const nextPluginsRaw: SystemPlugin[] = [];
@@ -598,11 +697,38 @@ export function mergeLiveTelemetry(
     tick: base.tick + 1,
     sampledAt,
     wanRates: nextWanRates,
+    wanLineRates: (() => {
+      const rawMap = live?.wanLineRates;
+      if (!rawMap || typeof rawMap !== "object") return base.wanLineRates;
+      const out: Record<string, typeof nextWanRates> = {};
+      for (const [k, samples] of Object.entries(rawMap)) {
+        if (Array.isArray(samples)) {
+          out[k] = mergeRates(base.wanLineRates?.[k] ?? [], samples);
+        }
+      }
+      return Object.keys(out).length > 0 ? out : base.wanLineRates;
+    })(),
     traffic24h: nextTraffic24h,
     wanOnline,
     wanUptime: total ? (online / total) * 100 : null,
     router: nextRouter,
     apNodes: nextApNodes,
+    switchNodes: Array.isArray((live as { switchNodes?: unknown[] }).switchNodes)
+      ? ((live as { switchNodes?: Array<Record<string, unknown>> }).switchNodes ?? [])
+          .filter((s) => s && typeof s === "object" && typeof s.id === "string")
+          .map((s) => ({
+            id: String(s.id),
+            name: typeof s.name === "string" && s.name ? s.name : String(s.id),
+            model: typeof s.model === "string" ? s.model : undefined,
+            location: typeof s.location === "string" ? s.location : undefined,
+            ip: typeof s.ip === "string" ? s.ip : undefined,
+            mac: typeof s.mac === "string" ? s.mac : undefined,
+            uplinkNode: typeof s.uplinkNode === "string" ? s.uplinkNode : undefined,
+            uplinkPort: typeof s.uplinkPort === "string" ? s.uplinkPort : undefined,
+            clientsCount: finiteNum(s.clientsCount) ?? 0,
+            online: Boolean(s.online),
+          }))
+      : undefined,
     ports: nextPorts,
     clients: nextClients,
     storage: nextStorage,
@@ -625,6 +751,7 @@ export function mergeLiveTelemetry(
       ? base.ruleProviders
       : reuseArrayIfEqual(base.ruleProviders, nextRuleProvidersRaw, (r) => r.id),
     tailscale: nextTailscale,
+    pve: nextPve,
     plugins: nextPlugins,
     sqm: nextSqm,
     ispTimeline: nextIspTimeline,

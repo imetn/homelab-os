@@ -122,7 +122,7 @@ export function PortInspector({
         <strong>{p?.label ?? id}</strong>
         {p && (
           <>
-            <span className="bk-wide">{id === "ETH0" ? tr("PPPoE 上联") : p.vlanLabel}</span>
+            <span className="bk-wide">{p.role.toUpperCase().startsWith("WAN") ? tr("PPPoE 上联") : p.vlanLabel}</span>
             <span className="bk-wide" title={isUp(p) ? [p.speedMbps + " Mbps", p.duplex].filter(Boolean).join(" / ") : undefined}>{link}</span>
             <span className="bk-wide">CRC {p.crcErrors}</span>
           </>
@@ -157,7 +157,7 @@ export function PortInspector({
       </div>
       {p && (
         <div className="bk-compact bk-port-stats">
-          <span>{p.id === "ETH0" ? tr("PPPoE 上联") : p.vlanLabel}</span>
+          <span>{p.role.toUpperCase().startsWith("WAN") ? tr("PPPoE 上联") : p.vlanLabel}</span>
           <span>{link}</span>
           <span>CRC {p.crcErrors}</span>
           {isUp(p) && <span className="bk-port-rates"><Rates port={p} />{p.ratesValid && <span>Mbps</span>}</span>}
@@ -392,9 +392,9 @@ export function N150ChassisTwin({ snap, feed }: { snap: NetworkSnapshot; feed: "
         <div className="bk-heading">
           <h3>
             <Cpu size={16} />
-            BKHD H31XF-N150
+            {router.model}
           </h3>
-          <span className={status ? "" : "bk-wide"}>{status || "Intel i226-V"}</span>
+          <span className={status ? "" : "bk-wide"}>{status || router.cpuModel || router.osVersion}</span>
           {view === "rear" && !status && (
             <button type="button" className="bk-power" aria-label={tr("DC-12V 电源与 CPU 功耗")}
               aria-pressed={rear === "DC-12V"} onClick={() => setRear("DC-12V")}>

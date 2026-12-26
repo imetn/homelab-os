@@ -28,10 +28,10 @@ function isRouter(ip: string, name: string, router: TelemetryState["snap"]["rout
   return /主路由|main router/i.test(name);
 }
 
-/** What the name says it is. `pc-tower` is the catch-all there, so it says nothing. */
+/** What the name says it is. `unknown` is the catch-all there, so it says nothing. */
 function namedKind(name: string, mac: string, ip: string): DeviceKind | undefined {
   const kind = inferDeviceKind(name, "", mac, ip);
-  return kind === "pc-tower" ? undefined : kind;
+  return kind === "unknown" ? undefined : kind;
 }
 
 /**

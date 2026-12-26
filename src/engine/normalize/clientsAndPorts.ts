@@ -77,12 +77,27 @@ export function inferDeviceProfile(
   const macUp = mac.toUpperCase();
   const oui = resolveMacVendor(mac);
 
-  // Generic router / Mesh / AP matcher (never hardcoded home model or IP)
-  if (/\bmesh\b|mesh[-_\s]?(?:ap|node)/.test(s)) {
+  // Generic router / Mesh / AP / managed switch matcher
+  if (/\bmesh\b|mesh[-_\s]?(?:ap|node)|xd4|zenwifi/.test(s)) {
     return { kind: "mesh-ap", zone: "internal", model: tr("无线 Mesh 节点") };
   }
-  if (/\b(?:router|ap|miwifi)\b|无线\s*ap/.test(s)) {
+  if (/\b(?:router|ap|miwifi)\b|无线\s*ap|rt-ax|rt-be|gt-ax/.test(s)) {
     return { kind: "router-ap", zone: "internal", model: tr("无线 AP") };
+  }
+  if (/netgear|gs108|s1720|tl-sg|usw|交换机/.test(s)) {
+    return { kind: "network-switch", zone: "internal", model: tr("网管交换机") };
+  }
+  if (/\b(?:nas|synology|dsm|qnap|truenas|unraid|fnos)\b/.test(s)) {
+    return { kind: "nas", zone: "internal", model: tr("NAS 存储服务器") };
+  }
+  if (/\bpve\b|proxmox|esxi|hyperv/.test(s)) {
+    return { kind: "server", zone: "internal", model: tr("PVE 虚拟化宿主机") };
+  }
+  if (/headscale|debian|ubuntu|centos|alpine|docker|server|linux/.test(s)) {
+    return { kind: "server", zone: "internal", model: s.includes("headscale") ? tr("Headscale 组网节点") : tr("Linux 服务器") };
+  }
+  if (/epson|canon|brother|printer|打印/.test(s)) {
+    return { kind: "printer", zone: "internal", model: s.includes("epson") ? tr("爱普生无线打印机") : tr("无线打印机") };
   }
 
   // Specific appliances before vendor and general text hints
@@ -107,13 +122,23 @@ export function inferDeviceProfile(
   }
   // Apple & Personal Computers
   if (/macbook|mbp/.test(s)) return { kind: "macbook", zone: "internal", model: "Apple MacBook Pro" };
-  if (/mac-mini|macmini|mac studio|imac/.test(s)) return { kind: "mac-mini", zone: "internal", model: oui.vendorName };
-  if (s.includes("ipad")) return { kind: "ipad", zone: "internal", model: "Apple iPad" };
+  if (/mac-mini|macmini|mac studio|imac/.test(s)) return { kind: "mac-mini", zone: "internal", model: "Apple Mac mini" };
+  if (/ipad|matepad|tablet|平板|\bpad\d/.test(s)) {
+    return { kind: "ipad", zone: "internal", model: /matepad|huawei/.test(s) ? tr("华为 MatePad") : "Apple iPad" };
+  }
   if (s.includes("watch")) return { kind: "watch", zone: "internal", model: "Apple Watch" };
   if (s.includes("homepod")) return { kind: "homepod", zone: "internal", model: "Apple HomePod" };
   if (/apple[ -]?tv/.test(s)) return { kind: "apple-tv", zone: "internal", model: "Apple TV 4K" };
-  if (/电视|mitv|\btv\b|smarttv/.test(s)) {
-    return { kind: "tv", zone: "internal", model: /小米|mitv|xiaomi/.test(s) ? tr("小米智能电视") : tr("智能电视") };
+  if (/电视|mitv|\btv\b|smarttv|bravia|x9500|x9000|shield/.test(s)) {
+    return {
+      kind: "tv",
+      zone: "internal",
+      model: /x9500|x9000|bravia|sony/.test(s)
+        ? tr("索尼 BRAVIA 电视")
+        : /小米|mitv|xiaomi/.test(s)
+          ? tr("小米智能电视")
+          : tr("智能电视"),
+    };
   }
   if (/笔记本|laptop|notebook|thinkpad|lenovo|联想|小新|yoga|ideapad|matebook|surface/.test(s)) {
     const model = /lenovo|联想|thinkpad|小新|yoga|ideapad/.test(s)
@@ -143,25 +168,54 @@ export function inferDeviceProfile(
   if (/xgimi|极米|投影/.test(s) || macUp.startsWith("38:54:39")) {
     return { kind: "projector", zone: "internal", model: tr("极米智能投影仪"), smartName: tr("极米投影仪") };
   }
-  if (/camera|chuangmi|摄像|华来|监控/.test(s) || macUp.startsWith("CC:D8:43")) {
+  if (/camera|chuangmi|haique|海雀|摄像|华来|监控/.test(s) || macUp.startsWith("CC:D8:43")) {
     return {
       kind: "camera",
       zone: "iot",
-      model: s.includes("华来") ? tr("华来智能摄像机") : macUp.startsWith("CC:D8:43") ? tr("米家智能摄像机") : tr("智能摄像机"),
-      smartName: macUp.startsWith("CC:D8:43") ? tr("米家智能摄像机") : tr("创米小白摄像头"),
+      model: /haique|海雀/.test(s)
+        ? tr("海雀智能摄像头")
+        : s.includes("华来")
+          ? tr("华来智能摄像机")
+          : macUp.startsWith("CC:D8:43")
+            ? tr("米家智能摄像机")
+            : tr("智能摄像机"),
+      smartName: /haique|海雀/.test(s)
+        ? tr("海雀摄像头")
+        : macUp.startsWith("CC:D8:43")
+          ? tr("米家智能摄像机")
+          : tr("创米小白摄像头"),
     };
   }
   if (/lx04|86v1|触屏音箱|智能屏|家庭屏|homehub|echo show/.test(s)) {
     return { kind: "speaker-screen", zone: "iot", model: /86v1|智能屏/.test(s) ? tr("小爱智能家庭屏") : tr("小爱触屏音箱") };
   }
+  if (/xiaodu|小度/.test(s)) {
+    return { kind: "speaker", zone: "iot", model: tr("小度智能音箱") };
+  }
   if (/miaisoundbox|小爱|音箱|speaker/.test(s)) {
     return { kind: "speaker", zone: "iot", model: /oh2p|pro/.test(s) ? tr("小米小爱音箱 Pro") : tr("小米小爱音箱") };
   }
+  if (/lipro|desklamp|台灯|lamp/.test(s)) return { kind: "downlight", zone: "iot", model: s.includes("lipro") ? tr("Lipro 智能台灯") : tr("智能台灯") };
+  if (/yuba|浴霸/.test(s)) return { kind: "ceiling-fan", zone: "iot", model: tr("智能浴霸") };
   if (/yeelink|吸顶灯|ceil/.test(s)) return { kind: "ceiling-light", zone: "iot", model: tr("Yeelight 易来吸顶灯"), smartName: tr("易来吸顶灯") };
   if (/roborock|vacuum|扫地/.test(s)) return { kind: "vacuum", zone: "iot", model: tr("石头扫地机器人"), smartName: tr("石头扫地机器人") };
   if (/curtain|窗帘/.test(s)) return { kind: "curtain", zone: "iot", model: /lumi|aqara/.test(s) ? tr("Aqara 绿米智能窗帘") : tr("米家智能窗帘") };
+  if (/rice[-_ ]?cooker|电饭煲/.test(s)) return { kind: "kettle", zone: "iot", model: tr("米家智能电饭煲") };
   if (/kettle|水壶/.test(s)) return { kind: "kettle", zone: "iot", model: s.includes("yunmi") ? tr("云米智能电水壶") : tr("米家恒温电水壶") };
-  if (/waterpuri|净水器/.test(s)) return { kind: "water-purifier", zone: "iot", model: tr("云米智能净水器") };
+  if (/water[-_ ]?dispenser|管线机|饮水机/.test(s)) {
+    return {
+      kind: "water-dispenser",
+      zone: "iot",
+      model: /midea|美的/.test(s) ? tr("美的智能管线机") : tr("智能管线机"),
+    };
+  }
+  if (/water[-_ ]?puri|净水器/.test(s)) {
+    return {
+      kind: "water-purifier",
+      zone: "iot",
+      model: /midea|美的/.test(s) ? tr("美的智能净水器") : tr("智能净水器"),
+    };
+  }
   if (/hood|油烟机/.test(s)) return { kind: "range-hood", zone: "iot", model: tr("米家智能油烟机") };
   if (/plug|插座/.test(s)) return { kind: "smart-plug", zone: "iot", model: tr("米家智能计量插座") };
   if (/midea|toshiba|美的|东芝/.test(s) || oui.vendorId === "midea" || oui.vendorId === "toshiba") {
@@ -175,8 +229,11 @@ export function inferDeviceProfile(
   if (s.includes("mibt") || oui.shortName === "Mijia" || oui.shortName === "Yeelight" || oui.shortName === "Aqara") {
     return { kind: "iot", zone: "iot", model: oui.vendorName };
   }
+  if (/desktop|pc|win10|win11|windows|workstation/.test(s)) {
+    return { kind: "pc-tower", zone: "internal", model: tr("台式电脑") };
+  }
   if (oui.vendorId === "apple") return { kind: "iphone", zone: "internal", model: oui.vendorName };
-  return { kind: "pc-tower", zone: "internal", model: oui.vendorName };
+  return { kind: "unknown", zone: "internal", model: oui.vendorName !== "Unknown" ? oui.vendorName : tr("网络设备") };
 }
 
 function formatPortBackhaul(portId: string, speedMbps: number): string {
@@ -211,11 +268,17 @@ export function normalizeClients(
 ): ClientDevice[] {
   const previousByMac = new Map(base.clients.map((client) => [client.mac, client]));
   const rawApNodes = Array.isArray(live.apNodes) ? live.apNodes : [];
-  const apNameById = new Map(
-    rawApNodes
+  const rawSwitchNodes = Array.isArray((live as { switchNodes?: Array<{ id?: string; name?: string }> }).switchNodes)
+    ? (live as { switchNodes?: Array<{ id?: string; name?: string }> }).switchNodes!
+    : [];
+  const apNameById = new Map<string, string>([
+    ...rawApNodes
       .filter((n) => n && typeof n === "object" && typeof n.id === "string" && n.id.trim())
-      .map((n) => [n.id.trim(), cleanStr(n.name) || n.id.trim()])
-  );
+      .map((n) => [n.id.trim(), cleanStr(n.name) || n.id.trim()] as [string, string]),
+    ...rawSwitchNodes
+      .filter((n) => n && typeof n === "object" && typeof n.id === "string" && n.id.trim())
+      .map((n) => [n.id!.trim(), cleanStr(n.name) || n.id!.trim()] as [string, string]),
+  ]);
 
   const rawClients = Array.isArray(live.clients) ? live.clients : [];
   const nextClients: ClientDevice[] = [];
@@ -278,12 +341,17 @@ export function normalizeClients(
                 : 72
         : undefined;
 
-    const resolvedUplinkLabel =
+    const switchPort = typeof (c as { switchPort?: string }).switchPort === "string" && (c as { switchPort?: string }).switchPort
+      ? (c as { switchPort?: string }).switchPort!.trim()
+      : undefined;
+    const baseUplinkLabel =
       uplinkNodeId === "router"
         ? tr("主路由有线")
         : uplinkNodeId
           ? apNameById.get(uplinkNodeId) ?? uplinkNodeId
           : undefined;
+    const resolvedUplinkLabel =
+      baseUplinkLabel && switchPort ? `${baseUplinkLabel} · ${switchPort}` : baseUplinkLabel;
     const rxMbps = finiteNum(c.rxMbps);
     const txMbps = finiteNum(c.txMbps);
     const uptimeSec = finiteNum(c.uptimeSec);
@@ -310,6 +378,7 @@ export function normalizeClients(
       connection,
       uplinkLabel: resolvedUplinkLabel,
       uplinkNodeId,
+      switchPort,
       linkSpeedMbps: linkSpeed !== undefined && linkSpeed > 0 ? linkSpeed : undefined,
       online,
       uptimeSec: uptimeSec !== undefined && uptimeSec > 0 ? uptimeSec : undefined,
@@ -359,9 +428,21 @@ export function normalizePorts(
     if (!lp || typeof lp !== "object" || typeof lp.id !== "string") continue;
     const idTrim = lp.id.trim();
     if (!idTrim) continue;
-    const status = lp.status === "up-2.5g" || lp.status === "up-1g" || lp.status === "down" ? lp.status : "down";
+    const status =
+      lp.status === "up-10g" || lp.status === "up-2.5g" || lp.status === "up-1g" || lp.status === "down"
+        ? lp.status
+        : "down";
     const peerName = status !== "down" ? inferPortPeer(idTrim) : undefined;
-    const meta = defaultPortMeta(idTrim, peerName, wanOnline);
+    const baseMeta = defaultPortMeta(idTrim, peerName, wanOnline);
+    const dyn = lp as { role?: string; label?: string; zone?: string; vlanLabel?: string; connectedTo?: string };
+    const meta = {
+      ...baseMeta,
+      role: typeof dyn.role === "string" && dyn.role ? dyn.role : baseMeta.role,
+      label: typeof dyn.label === "string" && dyn.label ? dyn.label : baseMeta.label,
+      zone: dyn.zone === "external" || dyn.zone === "internal" ? dyn.zone : baseMeta.zone,
+      vlanLabel: typeof dyn.vlanLabel === "string" && dyn.vlanLabel ? dyn.vlanLabel : baseMeta.vlanLabel,
+      connectedTo: typeof dyn.connectedTo === "string" && dyn.connectedTo ? dyn.connectedTo : baseMeta.connectedTo,
+    };
     const duplex = lp.duplex === "Full" || lp.duplex === "Half" ? lp.duplex : "--";
     const speedNum = finiteNum(lp.speedMbps);
     const crcNum = finiteNum(lp.crcErrors);
