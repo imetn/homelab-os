@@ -8,13 +8,101 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"sort"
 	"strings"
 	"sync"
 	"time"
 )
 
+var headscaleHTTPClient = &http.Client{Timeout: 2500 * time.Millisecond}
+
+func readHeadscaleLive(baseURL, apiKey string) (TailscaleTelemetry, bool) {
+	out := TailscaleTelemetry{
+		Provider: "headscale",
+		Version:  "Headscale",
+		Subnet:   "100.64.0.0/10",
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2500*time.Millisecond)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(baseURL, "/")+"/api/v1/node", nil)
+	if err != nil {
+		return out, false
+	}
+	req.Header.Set("Authorization", "Bearer "+apiKey)
+	resp, err := headscaleHTTPClient.Do(req)
+	if err != nil {
+		return out, false
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return out, false
+	}
+	var parsed struct {
+		Nodes []struct {
+			ID          string   `json:"id"`
+			Name        string   `json:"name"`
+			GivenName   string   `json:"givenName"`
+			IPAddresses []string `json:"ipAddresses"`
+			Online      bool     `json:"online"`
+			LastSeen    string   `json:"lastSeen"`
+			User        struct {
+				Name string `json:"name"`
+			} `json:"user"`
+		} `json:"nodes"`
+	}
+	if json.NewDecoder(resp.Body).Decode(&parsed) != nil {
+		return out, false
+	}
+	out.Online = true
+	for _, n := range parsed.Nodes {
+		name := strings.TrimSpace(n.GivenName)
+		if name == "" {
+			name = strings.TrimSpace(n.Name)
+		}
+		ipv4 := ""
+		for _, ip := range n.IPAddresses {
+			if !strings.Contains(ip, ":") {
+				ipv4 = ip
+				break
+			}
+		}
+		if ipv4 == "" && len(n.IPAddresses) > 0 {
+			ipv4 = n.IPAddresses[0]
+		}
+		if n.Online {
+			out.DirectPeers++
+			if out.IP == "" || strings.Contains(strings.ToLower(name), "bridge") || strings.Contains(strings.ToLower(name), "router") {
+				if ipv4 != "" {
+					out.IP = ipv4
+				}
+			}
+		} else {
+			out.RelayPeers++
+		}
+		out.Nodes = append(out.Nodes, HeadscaleNode{
+			ID:       n.ID,
+			Name:     name,
+			IP:       ipv4,
+			Online:   n.Online,
+			LastSeen: n.LastSeen,
+			User:     n.User.Name,
+		})
+	}
+	sort.Slice(out.Nodes, func(i, j int) bool {
+		if out.Nodes[i].Online != out.Nodes[j].Online {
+			return out.Nodes[i].Online
+		}
+		return out.Nodes[i].IP < out.Nodes[j].IP
+	})
+	return out, true
+}
+
 func readTailscaleLive() TailscaleTelemetry {
-	out := TailscaleTelemetry{}
+	if hsURL, hsKey := strings.TrimSpace(os.Getenv("HEADSCALE_URL")), strings.TrimSpace(os.Getenv("HEADSCALE_API_KEY")); hsURL != "" && hsKey != "" {
+		ts, _ := readHeadscaleLive(hsURL, hsKey)
+		return ts
+	}
+	out := TailscaleTelemetry{Provider: "tailscale"}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	raw, err := sysx.Command(ctx, "tailscale", "status", "--json").Output()
