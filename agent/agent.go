@@ -127,6 +127,7 @@ type agentRateState struct {
 	prevRaplTime    time.Time
 	prevPortSamples map[string]prevPortState
 	wanRates        []RateSample
+	wanLineRates    map[string][]RateSample
 	wanRatePending  bool
 	wanHours        []WANHour
 	wanAddress      atomic.Pointer[wanAddressSummary]
@@ -168,6 +169,9 @@ type agentTelemetryCaches struct {
 	cachedDisks    []DiskTelemetry
 	cachedDocker   []DockerTelemetry
 	tailscale      TailscaleTelemetry
+	pve            *PVETelemetry
+	switchBindings map[string]switchPortBinding
+	switchNodes    []SwitchNodeTelemetry
 	dockerStats    map[string]dockerStatSample
 	dockerPrevCPU  map[string][2]uint64
 	hostServices   []HostServiceTelemetry
@@ -256,7 +260,14 @@ type prevPortState struct {
 func NewAgent(cfg Config) *Agent {
 	dockerTransport := &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			return (&net.Dialer{Timeout: 2 * time.Second}).DialContext(ctx, "unix", cfg.DockerSocket)
+			sock := strings.TrimSpace(cfg.DockerSocket)
+			if addr, ok := strings.CutPrefix(sock, "tcp://"); ok {
+				return (&net.Dialer{Timeout: 2 * time.Second}).DialContext(ctx, "tcp", addr)
+			}
+			if addr, ok := strings.CutPrefix(sock, "http://"); ok {
+				return (&net.Dialer{Timeout: 2 * time.Second}).DialContext(ctx, "tcp", strings.TrimRight(addr, "/"))
+			}
+			return (&net.Dialer{Timeout: 2 * time.Second}).DialContext(ctx, "unix", sock)
 		},
 	}
 	site := config.Load(cfg.DataDir)
