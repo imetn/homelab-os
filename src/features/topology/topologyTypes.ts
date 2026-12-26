@@ -94,6 +94,10 @@ const PERSONAL_KINDS = new Set<DeviceKind>([
   "watch",
   "iphone",
   "pc-tower",
+  "nas",
+  "server",
+  "network-switch",
+  "printer",
   "laptop",
   "ethernet-adapter",
   "phone",
@@ -152,6 +156,7 @@ export function classifyDeviceCategory(c: Pick<ClientDevice, "kind" | "alias" | 
 }
 
 export function formatClientLinkTag(c: ClientDevice): string {
+  if (c.switchPort) return c.switchPort;
   if (c.band === "wired" || c.uplinkNodeId === "router") return tr("有线 ETH");
   if (c.ssid) {
     const bandSuffix = c.band === "5g" ? "5G" : c.band === "2.4g" ? "2.4G" : c.band === "iot" ? "IoT" : "";

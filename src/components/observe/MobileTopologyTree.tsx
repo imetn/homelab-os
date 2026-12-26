@@ -47,6 +47,7 @@ interface MobileApBranch {
   rxMbps?: number;
   txMbps?: number;
   isMesh: boolean;
+  isSwitch?: boolean;
 }
 
 function shortApTitle(ap: ApRadioNode): string {
@@ -57,6 +58,7 @@ function shortApTitle(ap: ApRadioNode): string {
 }
 
 function shortBucketLabel(bucket: LivingBucketModel, groupBy: TopologyGroupBy): string {
+  if (bucket.key.endsWith(":wired")) return bucket.label.replace(/\s*\(\d+\)$/, "");
   if (groupBy === "link") return bucket.badge || bucket.label;
   return bucket.label.replace(/ (?:\(.*\)|IoT)$/, "").replace(tr("影音与音箱"), tr("影音音箱"));
 }
@@ -236,11 +238,13 @@ function MobileApBranchCard({
   ]
     .filter(Boolean)
     .join(" / ");
-  const subtitle = branch.isMesh
-    ? meshMeta
-      ? `Mesh ${meshMeta}`
-      : branch.ap.backhaul || tr("无线 Mesh")
-    : channelText || branch.ap.backhaul || tr("有线回程");
+  const subtitle = branch.isSwitch
+    ? branch.ap.location || branch.ap.backhaul || tr("网管交换机")
+    : branch.isMesh
+      ? meshMeta
+        ? `Mesh ${meshMeta}`
+        : branch.ap.backhaul || tr("无线 Mesh")
+      : channelText || branch.ap.backhaul || tr("有线回程");
 
   return (
     <div className="relative">
@@ -262,7 +266,7 @@ function MobileApBranchCard({
       <div className="u5-m-card">
         <div className="flex min-h-[60px] items-center gap-2.5 px-3.5 py-2.5">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center">
-            <HardwareGlyph kind={branch.isMesh ? "mesh" : "ap"} size="sm" />
+            <HardwareGlyph kind={branch.isSwitch ? "network-switch" : branch.isMesh ? "mesh" : "ap"} size="sm" />
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
@@ -345,41 +349,134 @@ export function MobileTopologyTree({
     const { livingGroups, wiredDirect: wired, bedroomClients } = groupTopologyClients(onlineClients, groupBy);
     const allWireless = [...livingGroups.flatMap((g) => g.clients), ...bedroomClients];
     const apNodes = snap.apNodes ?? [];
-    if (apNodes.length === 0) {
+    const switchNodes = (snap.switchNodes ?? []).filter((sw) => sw.online);
+    if (apNodes.length === 0 && switchNodes.length === 0) {
       return {
         wiredDirect: wired,
         apBranches: [] as MobileApBranch[],
         directBuckets: buildBuckets(allWireless, groupBy),
       };
     }
-    const clientsByAp = new Map<string, ClientDevice[]>();
+    const clientsByNode = new Map<string, ClientDevice[]>();
     const unassigned: ClientDevice[] = [];
     const apIds = new Set(apNodes.map((a) => a.id));
+    const swIds = new Set(switchNodes.map((s) => s.id));
     for (const c of allWireless) {
-      if (c.uplinkNodeId && apIds.has(c.uplinkNodeId)) {
-        const list = clientsByAp.get(c.uplinkNodeId) ?? [];
+      if (c.uplinkNodeId && (apIds.has(c.uplinkNodeId) || swIds.has(c.uplinkNodeId))) {
+        const list = clientsByNode.get(c.uplinkNodeId) ?? [];
         list.push(c);
-        clientsByAp.set(c.uplinkNodeId, list);
+        clientsByNode.set(c.uplinkNodeId, list);
       } else {
         unassigned.push(c);
       }
     }
-    const branches: MobileApBranch[] = apNodes.map((ap, idx) => {
-      const clients = clientsByAp.get(ap.id) ?? [];
-      const buckets = buildBuckets(clients, groupBy).map((b) => ({
-        ...b,
-        key: idx === 0 ? b.key : `${ap.id}:${b.key}`,
-      }));
-      const rates = measuredRates(clients);
-      const isMesh = /mesh|无线/i.test(`${ap.model} ${ap.backhaul}`);
-      return { ap, clients, buckets, ...rates, isMesh };
-    });
+
+    const promotedSwitchMacs = new Set<string>();
+    const childSwitchesByParent = new Map<string, typeof switchNodes>();
+    const attachedChildIds = new Set<string>();
+    if (groupBy === "link") {
+      for (const sw of switchNodes) {
+        if (sw.uplinkNode && swIds.has(sw.uplinkNode) && sw.uplinkNode !== sw.id) {
+          const childClients = clientsByNode.get(sw.id) ?? [];
+          if (childClients.length > 0) {
+            const list = childSwitchesByParent.get(sw.uplinkNode) ?? [];
+            list.push(sw);
+            childSwitchesByParent.set(sw.uplinkNode, list);
+            attachedChildIds.add(sw.id);
+            if (sw.mac) promotedSwitchMacs.add(sw.mac.toLowerCase());
+          }
+        }
+      }
+    }
+
+    const switchBranches: MobileApBranch[] = [];
+    for (const sw of switchNodes) {
+      if (attachedChildIds.has(sw.id)) continue;
+      const directClients = clientsByNode.get(sw.id) ?? [];
+      const childSwitches = childSwitchesByParent.get(sw.id) ?? [];
+      const childAllClients = childSwitches.flatMap((csw) => clientsByNode.get(csw.id) ?? []);
+      const allSwClients = [...directClients, ...childAllClients];
+      if (allSwClients.length === 0) continue;
+      if (sw.mac) promotedSwitchMacs.add(sw.mac.toLowerCase());
+
+      const totalRates = measuredRates(allSwClients);
+      const buckets: LivingBucketModel[] = [];
+      if (directClients.length > 0) {
+        const directRates = measuredRates(directClients);
+        buckets.push({
+          key: `${sw.id}:wired`,
+          label: childSwitches.length > 0
+            ? tr("直连端口 ({0})", directClients.length)
+            : tr("交换机有线 ({0})", directClients.length),
+          badge: "ETH",
+          icon: "wired",
+          color: "var(--u5-blue)",
+          clients: directClients,
+          ...directRates,
+        });
+      }
+      for (const csw of childSwitches) {
+        const cClients = clientsByNode.get(csw.id) ?? [];
+        if (cClients.length === 0) continue;
+        const cRates = measuredRates(cClients);
+        buckets.push({
+          key: `${csw.id}:wired`,
+          label: `${csw.name} (${cClients.length})`,
+          badge: csw.uplinkPort ? tr("级联 {0}", csw.uplinkPort) : csw.name,
+          icon: "wired",
+          color: "var(--u5-blue)",
+          clients: cClients,
+          ...cRates,
+        });
+      }
+
+      switchBranches.push({
+        ap: {
+          id: sw.id,
+          name: sw.name,
+          model: sw.model || "Managed Switch",
+          location: sw.uplinkPort ? `${sw.location || tr("网管交换机")} · 上联 ${sw.uplinkPort}` : sw.location || tr("网管交换机"),
+          ip: sw.ip || "",
+          mac: sw.mac || "",
+          backhaul: sw.uplinkPort ? `上联 ${sw.uplinkPort}` : tr("有线"),
+          channel5g: "",
+          channel24g: "",
+          clients5g: 0,
+          clients24g: 0,
+          clientsIot: 0,
+          clientsWired: allSwClients.length,
+          online: sw.online,
+        },
+        clients: allSwClients,
+        buckets,
+        ...totalRates,
+        isMesh: false,
+        isSwitch: true,
+      });
+    }
+
+    const branches: MobileApBranch[] = [
+      ...switchBranches,
+      ...apNodes.map((ap, idx) => {
+        const clients = clientsByNode.get(ap.id) ?? [];
+        const buckets = buildBuckets(clients, groupBy).map((b) => ({
+          ...b,
+          key: idx === 0 ? b.key : `${ap.id}:${b.key}`,
+        }));
+        const rates = measuredRates(clients);
+        const isMesh = /mesh|无线/i.test(`${ap.model} ${ap.backhaul}`);
+        return { ap, clients, buckets, ...rates, isMesh };
+      }),
+    ];
+    const filteredWired = promotedSwitchMacs.size > 0
+      ? wired.filter((c) => !promotedSwitchMacs.has(c.mac.toLowerCase()))
+      : wired;
     return {
-      wiredDirect: wired,
+      wiredDirect: filteredWired,
       apBranches: branches,
       directBuckets: buildBuckets(unassigned, groupBy),
     };
-  }, [onlineClients, groupBy, snap.apNodes]);
+  }, [onlineClients, groupBy, snap.apNodes, snap.switchNodes]);
 
   const forceExpand =
     Boolean(query.trim()) ||
@@ -439,10 +536,27 @@ export function MobileTopologyTree({
             <IspCarrierLogo carrierId={snap.router.ispCarrierId} size={26} />
             <div className="min-w-0">
               <div className="truncate text-[length:var(--u5-fs-md)] font-semibold text-[var(--u5-ink)]">
-                {snap.router.ispDisplay || snap.router.ispName || tr("WAN 互联网")}
+                {snap.router.wanLines && snap.router.wanLines.length > 1
+                  ? tr("多线宽带 ({0}/{1})", snap.router.wanLines.filter((w) => w.online).length, snap.router.wanLines.length)
+                  : snap.router.ispDisplay || snap.router.ispName || tr("WAN 互联网")}
               </div>
               <div className="u5-mono truncate text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">
-                {snap.router.wanIp || (snap.wanOnline ? tr("WAN1 在线") : tr("WAN 未连接"))}
+                {snap.router.wanLines && snap.router.wanLines.length > 1
+                  ? snap.router.wanLines
+                      .map((w) => {
+                        const cid = (w.carrierId || "").toLowerCase();
+                        const raw = (w.isp || "").toLowerCase();
+                        const isp = cid === "telecom" || /chinanet|telecom|电信/.test(raw)
+                          ? tr("电信")
+                          : cid === "unicom" || /unicom|联通/.test(raw)
+                            ? tr("联通")
+                            : cid === "mobile" || /cmcc|mobile|移动/.test(raw)
+                              ? tr("移动")
+                              : "";
+                        return isp ? `${w.label} ${isp}` : w.label;
+                      })
+                      .join(" · ")
+                  : snap.router.wanIp || (snap.wanOnline ? tr("WAN1 在线") : tr("WAN 未连接"))}
               </div>
             </div>
           </div>
