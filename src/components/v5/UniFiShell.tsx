@@ -127,9 +127,15 @@ export function UniFiShell({
   const [scrollCollapsed, setDockCollapsed] = useState(false);
   const [maskWanIp, setMaskWanIp] = useMaskWanIp();
   const [railTip, setRailTip] = useState<{ label: string; top: number } | null>(null);
+  const [topTip, setTopTip] = useState<{ label: string; right: number; top: number } | null>(null);
   const showRailTip = (label: string, el: HTMLElement) => {
     const r = el.getBoundingClientRect();
     setRailTip({ label, top: r.top + r.height / 2 });
+  };
+  const showTopTip = (label: string, el: HTMLElement) => {
+    const r = el.getBoundingClientRect();
+    const right = Math.max(8, window.innerWidth - r.right);
+    setTopTip({ label, right, top: r.bottom + 6 });
   };
   const activeDockId: V5Module = MOBILE_DOCK_TABS.some((tab) => tab.id === activeModule)
     ? activeModule
@@ -250,28 +256,63 @@ export function UniFiShell({
           HomeLab
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5 pr-3">
+        <div
+          className="flex shrink-0 items-center gap-1.5 pr-3"
+          onMouseLeave={() => setTopTip(null)}
+        >
           {(tempStr || powerStr) && (
             <button
               type="button"
-              onClick={() => onSelectModule("hardware")}
-              className="u5-mono mr-1.5 hidden items-center gap-1.5 text-[length:var(--u5-fs-sm)] text-[var(--u5-ink-3)] transition-colors hover:text-[var(--u5-ink)] lg:inline-flex"
-              title={tr("查看硬件与温控")}
+              onClick={() => {
+                setTopTip(null);
+                onSelectModule("hardware");
+              }}
+              onMouseEnter={(e) => showTopTip(tr("查看硬件与温控"), e.currentTarget)}
+              onFocus={(e) => showTopTip(tr("查看硬件与温控"), e.currentTarget)}
+              onBlur={() => setTopTip(null)}
+              className="u5-mono mr-1.5 hidden cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 text-[length:var(--u5-fs-sm)] text-[var(--u5-ink-3)] transition-colors hover:bg-[var(--u5-hover)] hover:text-[var(--u5-ink)] lg:inline-flex"
+              aria-label={tr("查看硬件与温控")}
             >
               {tempStr && <span>{tempStr}</span>}
               {powerStr && <span>{powerStr}</span>}
             </button>
           )}
 
-          <GlobalSearch snap={snap} onGo={onSearchGo} />
+          <div
+            onMouseEnter={(e) => showTopTip(tr("全局搜索 (⌘K)"), e.currentTarget)}
+            onMouseLeave={() => setTopTip(null)}
+            onClick={() => setTopTip(null)}
+          >
+            <GlobalSearch snap={snap} onGo={onSearchGo} />
+          </div>
 
           <button
             type="button"
-            onClick={() => setMaskWanIp(!maskWanIp)}
-            title={maskWanIp ? tr("公网 IP 已打码，点击显示完整 IP") : tr("点击隐藏公网 IP（方便截图分享）")}
+            onClick={() => {
+              const next = !maskWanIp;
+              setMaskWanIp(next);
+              setTopTip((prev) =>
+                prev
+                  ? { ...prev, label: next ? tr("公网 IP 已隐藏，点击显示") : tr("隐藏公网 IP（截图脱敏）") }
+                  : null,
+              );
+            }}
+            onMouseEnter={(e) =>
+              showTopTip(
+                maskWanIp ? tr("公网 IP 已隐藏，点击显示") : tr("隐藏公网 IP（截图脱敏）"),
+                e.currentTarget,
+              )
+            }
+            onFocus={(e) =>
+              showTopTip(
+                maskWanIp ? tr("公网 IP 已隐藏，点击显示") : tr("隐藏公网 IP（截图脱敏）"),
+                e.currentTarget,
+              )
+            }
+            onBlur={() => setTopTip(null)}
             aria-label={maskWanIp ? tr("显示公网 IP") : tr("隐藏公网 IP")}
-            className={`inline-flex h-8 w-8 items-center justify-center rounded-full transition-colors hover:bg-[var(--u5-hover)] ${
-              maskWanIp ? "text-[var(--u5-blue)]" : "text-[var(--u5-ink-2)] hover:text-[var(--u5-ink)]"
+            className={`inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-[var(--u5-hover)] ${
+              maskWanIp ? "bg-[var(--u5-blue-soft)] text-[var(--u5-blue)]" : "text-[var(--u5-ink-2)] hover:text-[var(--u5-ink)]"
             }`}
           >
             {maskWanIp ? <IconEyeOff size={15} /> : <IconEye size={15} />}
@@ -279,25 +320,48 @@ export function UniFiShell({
 
           <button
             type="button"
-            onClick={onToggleLive}
-            title={live ? tr("暂停实时刷新") : tr("恢复实时刷新")}
+            onClick={() => {
+              onToggleLive?.();
+              setTopTip((prev) =>
+                prev ? { ...prev, label: live ? tr("恢复实时刷新") : tr("暂停实时刷新") } : null,
+              );
+            }}
+            onMouseEnter={(e) => showTopTip(live ? tr("暂停实时刷新") : tr("恢复实时刷新"), e.currentTarget)}
+            onFocus={(e) => showTopTip(live ? tr("暂停实时刷新") : tr("恢复实时刷新"), e.currentTarget)}
+            onBlur={() => setTopTip(null)}
             aria-label={live ? tr("暂停实时刷新") : tr("恢复实时刷新")}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--u5-ink-2)] transition-colors hover:bg-[var(--u5-hover)] hover:text-[var(--u5-ink)]"
+            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-[var(--u5-ink-2)] transition-colors hover:bg-[var(--u5-hover)] hover:text-[var(--u5-ink)]"
           >
             {live ? <IconPause size={14} variant="outline" /> : <IconPlay size={14} variant="fill" />}
           </button>
 
           <button
             type="button"
-            onClick={onToggleTheme}
-            title={dark ? tr("切换浅色模式") : tr("切换深色模式")}
+            onClick={() => {
+              onToggleTheme?.();
+              setTopTip((prev) =>
+                prev ? { ...prev, label: dark ? tr("切换深色模式") : tr("切换浅色模式") } : null,
+              );
+            }}
+            onMouseEnter={(e) => showTopTip(dark ? tr("切换浅色模式") : tr("切换深色模式"), e.currentTarget)}
+            onFocus={(e) => showTopTip(dark ? tr("切换浅色模式") : tr("切换深色模式"), e.currentTarget)}
+            onBlur={() => setTopTip(null)}
             aria-label={tr("切换明暗主题")}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--u5-ink-2)] transition-colors hover:bg-[var(--u5-hover)] hover:text-[var(--u5-ink)]"
+            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-[var(--u5-ink-2)] transition-colors hover:bg-[var(--u5-hover)] hover:text-[var(--u5-ink)]"
           >
             <HalfMoonIcon size={15.5} />
           </button>
         </div>
       </header>
+      )}
+      {!compact && topTip && (
+        <div
+          role="tooltip"
+          style={{ top: topTip.top, right: topTip.right }}
+          className="pointer-events-none fixed z-50 whitespace-nowrap rounded-[7px] border border-[var(--u5-border)] bg-[var(--u5-surface)] px-2.5 py-1 text-[length:var(--u5-fs-sm)] font-medium text-[var(--u5-ink)] shadow-md"
+        >
+          {topTip.label}
+        </div>
       )}
 
       {/* Offline Banner */}
