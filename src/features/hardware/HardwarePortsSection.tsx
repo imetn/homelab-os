@@ -1,4 +1,5 @@
 import { tr } from "../../i18n/index.ts";
+import { maskPublicIp, useMaskWanIp } from "../../lib/privacy";
 import { useState } from "react";
 import type { EthernetPort, FanTelemetry, NetworkSnapshot } from "../../types/network";
 import { DeviceIcon } from "../../components/DeviceIcon";
@@ -265,6 +266,7 @@ export function PortLinkTableSection({
   compact: boolean;
   onSelectPort: (id: string) => void;
 }) {
+  const [maskWanIp] = useMaskWanIp();
   return (
     <>
       {compact && (
@@ -286,13 +288,13 @@ export function PortLinkTableSection({
                 <InsetKeyValueRow
                   key={wl.iface}
                   label={isp ? `${wl.label} ${isp}` : wl.label}
-                  value={wl.online ? wl.ip || tr("在线") : tr("离线")}
-                  copyValue={wl.online && wl.ip ? wl.ip : undefined}
+                  value={wl.online ? (wl.ip ? maskPublicIp(wl.ip, maskWanIp) : tr("在线")) : tr("离线")}
+                  copyValue={wl.online && wl.ip ? maskPublicIp(wl.ip, maskWanIp) : undefined}
                 />
               );
             })
           ) : (
-            <InsetKeyValueRow label={tr("外网 IP")} value={snap.router.wanIp || "—"} copyValue={snap.router.wanIp || undefined} />
+            <InsetKeyValueRow label={tr("外网 IP")} value={snap.router.wanIp ? maskPublicIp(snap.router.wanIp, maskWanIp) : "—"} copyValue={snap.router.wanIp ? maskPublicIp(snap.router.wanIp, maskWanIp) : undefined} />
           )}
           <InsetKeyValueRow label={tr("系统版本")} value={snap.router.osVersion || "—"} />
           <InsetKeyValueRow label={tr("运行时间")} value={fmtUptimeZh(snap.router.uptimeSec)} />
@@ -346,8 +348,8 @@ export function PortLinkTableSection({
                   <div className="flex items-center gap-1.5">
                     <span className="font-medium text-[var(--u5-ink)]">{p.role}</span>
                     <PortPeerIcon port={p} size={20} />
-                    <span className="w-0 flex-1 truncate text-[length:var(--u5-fs-sm)] text-[var(--u5-ink-3)]" title={portPeerName(p)}>
-                      {portPeerName(p) || tr("未接入")}
+                    <span className="w-0 flex-1 truncate text-[length:var(--u5-fs-sm)] text-[var(--u5-ink-3)]" title={maskPublicIp(portPeerName(p), maskWanIp)}>
+                      {maskPublicIp(portPeerName(p), maskWanIp) || tr("未接入")}
                     </span>
                   </div>
                 </td>

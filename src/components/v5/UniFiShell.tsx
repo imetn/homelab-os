@@ -4,6 +4,8 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   IconContainer,
   IconCpu,
+  IconEye,
+  IconEyeOff,
   IconHome,
   IconSpeed,
   IconGlobe,
@@ -23,6 +25,7 @@ import { useCompactLayout } from "../../hooks/useCompactLayout";
 import { useShellTelemetry } from "../../store/telemetryStore";
 import { GlobalSearch, type SearchTarget } from "../GlobalSearch";
 import { HomeLabBrandH } from "./UniFiPrimitives";
+import { useMaskWanIp } from "../../lib/privacy";
 
 export type V5Module =
   | "overview"
@@ -122,6 +125,7 @@ export function UniFiShell({
   const compact = useCompactLayout();
   const shellTelemetry = useShellTelemetry();
   const [scrollCollapsed, setDockCollapsed] = useState(false);
+  const [maskWanIp, setMaskWanIp] = useMaskWanIp();
   const [railTip, setRailTip] = useState<{ label: string; top: number } | null>(null);
   const showRailTip = (label: string, el: HTMLElement) => {
     const r = el.getBoundingClientRect();
@@ -260,6 +264,18 @@ export function UniFiShell({
           )}
 
           <GlobalSearch snap={snap} onGo={onSearchGo} />
+
+          <button
+            type="button"
+            onClick={() => setMaskWanIp(!maskWanIp)}
+            title={maskWanIp ? tr("公网 IP 已打码，点击显示完整 IP") : tr("点击隐藏公网 IP（方便截图分享）")}
+            aria-label={maskWanIp ? tr("显示公网 IP") : tr("隐藏公网 IP")}
+            className={`inline-flex h-8 w-8 items-center justify-center rounded-full transition-colors hover:bg-[var(--u5-hover)] ${
+              maskWanIp ? "text-[var(--u5-blue)]" : "text-[var(--u5-ink-2)] hover:text-[var(--u5-ink)]"
+            }`}
+          >
+            {maskWanIp ? <IconEyeOff size={15} /> : <IconEye size={15} />}
+          </button>
 
           <button
             type="button"

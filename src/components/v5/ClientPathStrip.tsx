@@ -5,6 +5,7 @@ import type { ClientDevice, NetworkSnapshot } from "../../types/network";
 import { HardwareGlyph } from "../HardwareGlyph";
 import { IspCarrierLogo } from "../IspCarrierLogo";
 import { carrierHopMs, fmtHop } from "../../features/clients/LatencyTest";
+import { maskPublicIp, useMaskWanIp } from "../../lib/privacy";
 
 interface ClientPathStripProps {
   client: ClientDevice;
@@ -21,6 +22,7 @@ function HopLine({ hop, className = "" }: { hop: { airNext?: boolean }; classNam
  * Device --(5G -48 dBm)--> Access Point --(2.5G)--> N150 Gateway --(14 ms)--> ISP
  */
 export function ClientPathStrip({ client, snap, compact }: ClientPathStripProps) {
+  const [maskWanIp] = useMaskWanIp();
   const isWired = client.band === "wired";
   const matchedAp = !isWired && client.uplinkNodeId
     ? snap.apNodes.find((a) => a.id === client.uplinkNodeId)
@@ -91,9 +93,13 @@ export function ClientPathStrip({ client, snap, compact }: ClientPathStripProps)
       : wanLines.map((w) => {
           const isp = shortIsp(w);
           const tag = isp ? `${w.label} ${isp}` : w.label;
-          return w.online ? (w.ip ? `${tag} · ${w.ip}` : tag) : `${tag} (${tr("离线")})`;
+          return w.online
+            ? w.ip
+              ? `${tag} · ${maskPublicIp(w.ip, maskWanIp)}`
+              : tag
+            : `${tag} (${tr("离线")})`;
         })
-    : [wanOffline ? tr("离线") : snap.router?.wanIp || tr("外网出口")];
+    : [wanOffline ? tr("离线") : maskPublicIp(snap.router?.wanIp, maskWanIp) || tr("外网出口")];
   const wanPingMs = carrierHopMs(snap);
   const wanPing = wanOffline ? tr("离线") : wanPingMs > 0 ? fmtHop(wanPingMs) : "—";
   const wanLinkTone: "ok" | "muted" | "bad" = wanOffline ? "bad" : wanPingMs > 0 ? "ok" : "muted";

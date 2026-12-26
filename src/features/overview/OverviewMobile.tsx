@@ -2,6 +2,8 @@ import { tr } from "../../i18n/index.ts";
 import { useMemo, useState } from "react";
 import {
   IconChevronRight as ChevronRight,
+  IconEye as Eye,
+  IconEyeOff as EyeOff,
   IconTimeMachine as TimeMachine,
   IconContainer as Container,
   IconCpu as Cpu,
@@ -25,6 +27,7 @@ import {
 } from "../../components/v5/UniFiPrimitives";
 import { FreshnessBadge, IspHealthBar, type OverviewChartSeries } from "./OverviewWanSection";
 import { MobileActiveClientsSection, type SignalDot } from "./OverviewClientsSection";
+import { maskPublicIp, useMaskWanIp } from "../../lib/privacy";
 
 export interface OverviewMobileProps {
   snap: NetworkSnapshot;
@@ -100,6 +103,7 @@ export function OverviewMobile({
       : "bg-[var(--u5-ok)] shadow-[0_0_0_3px_var(--u5-ok-soft)]";
 
   const [selectedWan, setSelectedWan] = useState<string>("all");
+  const [maskWanIp, setMaskWanIp] = useMaskWanIp();
   const wanLines = snap.router.wanLines ?? [];
   const isMultiWan = wanLines.length > 1;
   const activeLine = selectedWan !== "all" ? wanLines.find((w) => w.iface === selectedWan) : undefined;
@@ -174,6 +178,14 @@ export function OverviewMobile({
         </div>
 
         <div className="u5-glass-pill">
+          <button
+            type="button"
+            onClick={() => setMaskWanIp(!maskWanIp)}
+            aria-label={maskWanIp ? tr("显示完整公网 IP") : tr("隐藏公网 IP")}
+            className={maskWanIp ? "text-[var(--u5-blue)]" : undefined}
+          >
+            {maskWanIp ? <EyeOff size={17} strokeWidth={1.9} /> : <Eye size={17} strokeWidth={1.9} />}
+          </button>
           <button
             type="button"
             onClick={() => window.dispatchEvent(new CustomEvent("homelab:open-search"))}
@@ -293,7 +305,9 @@ export function OverviewMobile({
             </span>
           </div>
           {!isMultiWan && (
-            <span className="u5-mono shrink-0 text-[length:var(--u5-fs-sm)] text-[var(--u5-ink-3)]">{snap.router.wanIp || "—"}</span>
+            <span className="u5-mono shrink-0 text-[length:var(--u5-fs-sm)] text-[var(--u5-ink-3)]">
+              {maskPublicIp(snap.router.wanIp, maskWanIp) || "—"}
+            </span>
           )}
         </div>
 
@@ -307,7 +321,9 @@ export function OverviewMobile({
                     <span className={`h-2 w-2 shrink-0 rounded-full ${wl.online ? "bg-[var(--u5-ok)]" : "bg-[var(--u5-bad)]"}`} />
                     <span className="font-semibold text-[var(--u5-ink)]">{wl.label}</span>
                     {isp && <span className="text-[var(--u5-ink-3)]">{isp}</span>}
-                    <span className="u5-mono truncate text-[var(--u5-ink-3)]">{wl.ip || (wl.online ? "" : tr("离线"))}</span>
+                    <span className="u5-mono truncate text-[var(--u5-ink-3)]">
+                      {maskPublicIp(wl.ip, maskWanIp) || (wl.online ? "" : tr("离线"))}
+                    </span>
                   </div>
                   <div className="u5-mono flex shrink-0 items-center gap-2">
                     <span className="text-[var(--rate-up)]">↑{fmtMbps(wl.txMbps)}</span>
