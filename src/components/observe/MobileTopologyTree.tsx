@@ -1,4 +1,5 @@
 import { tr } from "../../i18n/index.ts";
+import { maskPublicIp, useMaskWanIp } from "../../lib/privacy";
 import { useMemo, useState } from "react";
 import {
   IconCable as Cable,
@@ -67,6 +68,7 @@ function BucketGlyph({ icon }: { icon?: LivingBucketModel["icon"] }) {
   if (icon === "personal") return <Laptop size={12} strokeWidth={2.2} />;
   if (icon === "media") return <Tv size={12} strokeWidth={2.2} />;
   if (icon === "iot") return <Home size={12} strokeWidth={2.2} />;
+  if (icon === "switch") return <HardwareGlyph kind="network-switch" size="xs" />;
   if (icon === "wired") return <Cable size={12} strokeWidth={2.2} />;
   return <Wifi size={12} strokeWidth={2.2} />;
 }
@@ -330,6 +332,7 @@ export function MobileTopologyTree({
   onlyActiveRate = false,
   uplinkFilter = "all",
 }: MobileTopologyTreeProps) {
+  const [maskWanIp] = useMaskWanIp();
   const [expandedKeys, setExpandedKeys] = useState<Record<string, boolean>>({});
 
   const onlineClients = useMemo(
@@ -392,7 +395,9 @@ export function MobileTopologyTree({
     const switchBranches: MobileApBranch[] = [];
     for (const sw of switchNodes) {
       if (attachedChildIds.has(sw.id)) continue;
-      const directClients = clientsByNode.get(sw.id) ?? [];
+      const directClients = (clientsByNode.get(sw.id) ?? []).filter(
+        (c) => !promotedSwitchMacs.has(c.mac.toLowerCase()),
+      );
       const childSwitches = childSwitchesByParent.get(sw.id) ?? [];
       const childAllClients = childSwitches.flatMap((csw) => clientsByNode.get(csw.id) ?? []);
       const allSwClients = [...directClients, ...childAllClients];
@@ -423,7 +428,7 @@ export function MobileTopologyTree({
           key: `${csw.id}:wired`,
           label: `${csw.name} (${cClients.length})`,
           badge: csw.uplinkPort ? tr("级联 {0}", csw.uplinkPort) : csw.name,
-          icon: "wired",
+          icon: "switch",
           color: "var(--u5-blue)",
           clients: cClients,
           ...cRates,
@@ -556,7 +561,7 @@ export function MobileTopologyTree({
                         return isp ? `${w.label} ${isp}` : w.label;
                       })
                       .join(" · ")
-                  : snap.router.wanIp || (snap.wanOnline ? tr("WAN1 在线") : tr("WAN 未连接"))}
+                  : (snap.router.wanIp ? maskPublicIp(snap.router.wanIp, maskWanIp) : "") || (snap.wanOnline ? tr("WAN1 在线") : tr("WAN 未连接"))}
               </div>
             </div>
           </div>

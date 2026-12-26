@@ -1,6 +1,7 @@
 import { tr } from "../../i18n/index.ts";
 import type { ApRadioNode, ClientDevice, NetworkSnapshot } from "../../types/network";
 import { phoneTree } from "../../components/observe/topologyLayout";
+import { maskPublicIp } from "../../lib/privacy";
 import {
   buildBuckets,
   formatClientLinkTag,
@@ -92,7 +93,9 @@ function partitionByApNodes(
 
   for (const sw of switchNodes) {
     if (attachedChildIds.has(sw.id)) continue;
-    const directClients = clientsByAp.get(sw.id) ?? [];
+    const directClients = (clientsByAp.get(sw.id) ?? []).filter(
+      (c) => !promotedSwitchMacs.has(c.mac.toLowerCase()),
+    );
     const childSwitches = childSwitchesByParent.get(sw.id) ?? [];
     const childAllClients = childSwitches.flatMap((csw) => clientsByAp.get(csw.id) ?? []);
     const allSwClients = [...directClients, ...childAllClients];
@@ -113,6 +116,7 @@ function partitionByApNodes(
           ? tr("直连端口 ({0})", directClients.length)
           : tr("交换机有线 ({0})", directClients.length),
         badge: "ETH",
+        icon: "wired",
         color: "var(--u5-blue)",
         clients: directClients,
         ...directRates,
@@ -126,6 +130,7 @@ function partitionByApNodes(
         key: `${csw.id}:wired`,
         label: `${csw.name} (${cClients.length})`,
         badge: csw.uplinkPort ? tr("级联 {0}", csw.uplinkPort) : tr("级联交换机"),
+        icon: "switch",
         color: "var(--u5-blue)",
         clients: cClients,
         ...cRates,
@@ -316,7 +321,7 @@ function makeClientNode(c: ClientDevice, x: number, y: number, withLinkSubtitle:
 }
 
 function buildOrientedGraph(input: BuildGraphInput, isVertical: boolean) {
-  const { snap, groupBy, livingGroups, wiredDirect, bedroomClients, onlineCount, collapsed, narrow } = input;
+  const { snap, groupBy, livingGroups, wiredDirect, bedroomClients, onlineCount, collapsed, narrow, maskWanIp } = input;
   const outNodes: TopoNode[] = [];
   const outEdges: TopoEdge[] = [];
   const totalDown = snap.router.wan1DownMbps;
@@ -412,7 +417,7 @@ function buildOrientedGraph(input: BuildGraphInput, isVertical: boolean) {
         id: `isp-${wl.iface}`,
         ...ispPos,
         title: `${wl.label} · ${shortIsp}`,
-        subtitle: wl.ip || wl.device.toUpperCase(),
+        subtitle: wl.ip ? maskPublicIp(wl.ip, Boolean(maskWanIp)) : wl.device.toUpperCase(),
         kind: "isp",
         carrierId: wl.carrierId || snap.router.ispCarrierId,
         rxMbps: wl.rxMbps,

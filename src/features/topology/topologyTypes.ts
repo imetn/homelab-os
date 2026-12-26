@@ -40,7 +40,7 @@ export interface TopoNode {
   subtitle?: string;
   badge?: string;
   badgeColor?: string;
-  badgeIcon?: "personal" | "media" | "iot" | "wired" | "wifi";
+  badgeIcon?: "personal" | "media" | "iot" | "wired" | "wifi" | "switch";
   kind: "isp" | "gateway" | "ap" | "mesh" | "ssid" | DeviceKind;
   carrierId?: string;
   rxMbps?: number;
@@ -85,6 +85,7 @@ export interface BuildGraphInput {
   collapsed: Record<string, boolean>;
   narrow: boolean;
   orientation: "horizontal" | "vertical";
+  maskWanIp?: boolean;
 }
 
 const PERSONAL_KINDS = new Set<DeviceKind>([
@@ -223,7 +224,7 @@ export function filterTopologyClients(
       if (opts.onlyActiveRate) {
         const rateSum =
           (typeof c.rxMbps === "number" ? c.rxMbps : 0) + (typeof c.txMbps === "number" ? c.txMbps : 0);
-        if (rateSum < 0.02) return false;
+        if (rateSum < 0.000001) return false;
       }
       if (opts.uplinkFilter && opts.uplinkFilter !== "all" && c.uplinkNodeId !== opts.uplinkFilter) return false;
       if (opts.bandFilter !== "all" && c.band !== opts.bandFilter) return false;
