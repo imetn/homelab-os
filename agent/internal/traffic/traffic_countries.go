@@ -169,8 +169,13 @@ func extractFlagCountry(label string) string {
 // IP literal target, an explicit GeoIP(xx) rule, or unambiguous .cn / domestic
 // / regional POP metadata.
 func inferDomainCountry(host, rule string, r *countryResolver) string {
-	if ip, err := netip.ParseAddr(strings.Trim(host, "[]")); err == nil {
+	trimmed := strings.Trim(strings.TrimSpace(host), "[]")
+	if ip, err := netip.ParseAddr(trimmed); err == nil {
 		if c := r.lookupISO(ip); c != "" {
+			return c
+		}
+	} else if pfx, err := netip.ParsePrefix(trimmed); err == nil {
+		if c := r.lookupISO(pfx.Addr()); c != "" {
 			return c
 		}
 	}
@@ -370,6 +375,9 @@ func readCountryDB(path string) *countryResolver {
 		}
 		var iso string
 		if row.DecodePath(&iso, "country", "iso_code") == nil && iso != "" {
+			return iso
+		}
+		if row.DecodePath(&iso, "registered_country", "iso_code") == nil && iso != "" {
 			return iso
 		}
 		// Compact rule databases sometimes use just a two-letter string.
