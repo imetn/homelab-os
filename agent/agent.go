@@ -144,12 +144,20 @@ type agentRateState struct {
 // and sparkline caches. Alias writes are serialized by aliasMu (never acquire
 // while holding mu); lookup maps and lastIPv6OK are protected by mu;
 // aliasesCorrupt is atomic.
+type clientLastAccess struct {
+	UplinkNode string `json:"uplinkNode,omitempty"`
+	Band       string `json:"band,omitempty"`
+	SSID       string `json:"ssid,omitempty"`
+	SwitchPort string `json:"switchPort,omitempty"`
+}
+
 type agentClientIdentity struct {
 	mu               sync.Mutex
 	aliasMu          sync.Mutex // serializes alias writers; never acquire while holding mu
 	aliases          map[string]string
 	aliasesCorrupt   atomic.Bool
 	clientModels     map[string]string
+	lastAccess       map[string]clientLastAccess
 	ipToName         map[string]string
 	ipToMac          map[string]string
 	macToIPv4        map[string]string
@@ -297,6 +305,7 @@ func NewAgent(cfg Config) *Agent {
 		},
 		clients: agentClientIdentity{
 			aliases:     make(map[string]string),
+			lastAccess:  loadClientAccessCache(cfg.DataDir),
 			ipToName:    make(map[string]string),
 			ipToMac:     make(map[string]string),
 			macToIPv4:   make(map[string]string),

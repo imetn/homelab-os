@@ -1,8 +1,10 @@
 package main
 
 import (
+	"encoding/json"
 	"net"
 	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -11,6 +13,51 @@ import (
 	"homelab-agent/internal/config"
 	"homelab-agent/internal/store"
 )
+
+func loadClientAccessCache(dataDir string) map[string]clientLastAccess {
+	out := make(map[string]clientLastAccess)
+	if dataDir == "" {
+		return out
+	}
+	b, err := os.ReadFile(filepath.Join(dataDir, "client_access_cache.json"))
+	if err != nil {
+		return out
+	}
+	_ = json.Unmarshal(b, &out)
+	return out
+}
+
+func saveClientAccessCache(dataDir string, snap map[string]clientLastAccess) {
+	if dataDir == "" {
+		return
+	}
+	b, err := json.Marshal(snap)
+	if err != nil {
+		return
+	}
+	tmp := filepath.Join(dataDir, "client_access_cache.json.tmp")
+	dst := filepath.Join(dataDir, "client_access_cache.json")
+	if os.WriteFile(tmp, b, 0o600) == nil {
+		_ = os.Rename(tmp, dst)
+	}
+}
+
+func looksWirelessOnlyClient(name, alias, model string) bool {
+	s := strings.ToLower(name + " " + alias + " " + model)
+	for _, kw := range []string{
+		"iphone", "ipad", "watch", "airpods", "xiaotiancai", "lipro", "esp",
+		"xiaomi", "redmi", "midea", "roborock", "aqara", "tuya", "yeelight",
+		"pixel", "huawei", "honor", "oppo", "vivo", "oneplus", "galaxy",
+		"android", "phone", "ceiling", "lamp", "light", "plug", "sensor",
+		"camera", "vacuum", "purifier", "humidifier", "kettle", "ac-", "aircon",
+		"wifi", "wlan",
+	} {
+		if strings.Contains(s, kw) {
+			return true
+		}
+	}
+	return false
+}
 
 func readStaticDHCPMACs() map[string]string {
 	res := make(map[string]string)
@@ -370,6 +417,10 @@ func buildClientsAndIPv4Maps(
 	nextIPToMac := make(map[string]string, len(byMAC)*2)
 	nextMacToIPv4 := make(map[string]string, len(byMAC))
 
+	if a.clients.lastAccess == nil {
+		a.clients.lastAccess = make(map[string]clientLastAccess)
+	}
+	accessDirty := false
 	for mac, c := range byMAC {
 		if bestByIP[c.IP] != mac {
 			continue
@@ -394,6 +445,32 @@ func buildClientsAndIPv4Maps(
 				c.Online = true
 			} else if !neighReachable[mac] && c.Conns == 0 {
 				c.Online = false
+			}
+			if ap.Band != "" && ap.Band != "wired" {
+				cur := clientLastAccess{UplinkNode: ap.UplinkNode, Band: ap.Band, SSID: ap.SSID}
+				if a.clients.lastAccess[mac] != cur {
+					a.clients.lastAccess[mac] = cur
+					accessDirty = true
+				}
+			}
+		} else if !c.Online {
+			if prev, ok := a.clients.lastAccess[mac]; ok && prev.Band != "" {
+				c.UplinkNode = prev.UplinkNode
+				c.Band = prev.Band
+				c.SSID = prev.SSID
+				c.SwitchPort = prev.SwitchPort
+			} else if looksWirelessOnlyClient(c.Hostname, c.Alias, c.Model) {
+				lower := strings.ToLower(c.Hostname + " " + c.Alias + " " + c.Model)
+				c.Band = "2.4g"
+				if strings.Contains(lower, "iphone") || strings.Contains(lower, "ipad") {
+					c.Band = "5g"
+				}
+				if primary, ok := a.siteConfig().PrimaryAP(); ok && primary.ID != "" {
+					c.UplinkNode = primary.ID
+				}
+				c.SSID = "无线 (离线)"
+			} else if c.Band == "wired" {
+				c.SSID = "有线直连 (ETH)"
 			}
 		} else if c.Band == "wired" {
 			c.SSID = "有线直连 (ETH)"
@@ -423,6 +500,13 @@ func buildClientsAndIPv4Maps(
 			c.HistoryTx = sp.Tx
 		}
 		list = append(list, *c)
+	}
+	if accessDirty {
+		cp := make(map[string]clientLastAccess, len(a.clients.lastAccess))
+		for k, v := range a.clients.lastAccess {
+			cp[k] = v
+		}
+		go saveClientAccessCache(activeDataDir(), cp)
 	}
 	return list, nextIPToName, nextIPToMac, nextMacToIPv4
 }
