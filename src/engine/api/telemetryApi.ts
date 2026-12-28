@@ -89,6 +89,7 @@ function sanitizeLiveTelemetryPayload(obj: Record<string, unknown>): LiveTelemet
     }
   }
   if (obj.tailscale !== undefined && !isRecord(obj.tailscale)) out.tailscale = undefined;
+  if (obj.pve !== undefined && !isRecord(obj.pve)) out.pve = undefined;
   if (obj.sqm !== undefined && !isRecord(obj.sqm)) out.sqm = undefined;
   if (obj.activeApps !== undefined) {
     if (
@@ -303,6 +304,14 @@ export interface LiveClientTimelineSlot {
   domains: LiveClientAuditDomain[];
 }
 
+export interface LiveServiceIdentity {
+  id: string;
+  name: string;
+  category: string;
+  iconHost?: string;
+  source?: "custom" | "geosite" | "asn";
+}
+
 export interface LiveClientAuditResponse {
   ok: boolean;
   window: string;
@@ -316,6 +325,7 @@ export interface LiveClientAuditResponse {
   };
   events: LiveClientAuditEvent[];
   timeline: LiveClientTimelineSlot[];
+  services?: Record<string, LiveServiceIdentity>;
   storage: {
     minuteBytes: number;
     hourlyBytes: number;
@@ -409,6 +419,106 @@ export async function fetchLiveClientAudit(
   } catch (err) {
     warnNonAbort("fetchLiveClientAudit", err);
     return null;
+  }
+}
+
+export interface ServiceOverrideRule {
+  pattern: string;
+  serviceId: string;
+  name: string;
+  category: string;
+  iconHost?: string;
+}
+
+export interface ServiceSourceConfig {
+  geositeUrl: string;
+  asnUrl: string;
+  autoUpdateHours: number;
+}
+
+export interface ServiceClassifierStatus {
+  customCount: number;
+  geositeLoaded: boolean;
+  geositePath?: string;
+  geositeCodes: number;
+  geositeRules: number;
+  geositeUpdated?: string;
+  asnLoaded: boolean;
+  asnPath?: string;
+  asnUpdated?: string;
+  lastSyncAt?: string;
+  lastSyncError?: string;
+}
+
+export interface ServiceRulesResponse {
+  ok: boolean;
+  overrides: ServiceOverrideRule[];
+  sources: ServiceSourceConfig;
+  status: ServiceClassifierStatus;
+  sync?: {
+    geositeOk: boolean;
+    geositeError?: string;
+    asnOk: boolean;
+    asnError?: string;
+  };
+}
+
+export async function fetchServiceRules(): Promise<ServiceRulesResponse | null> {
+  try {
+    const resp = await httpRaw("/api/v1/service-rules", { cache: "no-store" });
+    if (!resp.ok) return null;
+    return (await resp.json()) as ServiceRulesResponse;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveServiceSources(cfg: ServiceSourceConfig): Promise<ServiceRulesResponse | null> {
+  try {
+    const resp = await httpRaw("/api/v1/service-rules", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "save_sources", ...cfg }),
+    });
+    if (!resp.ok) return null;
+    return (await resp.json()) as ServiceRulesResponse;
+  } catch {
+    return null;
+  }
+}
+
+export async function syncServiceSources(): Promise<ServiceRulesResponse | null> {
+  try {
+    const resp = await httpRaw("/api/v1/service-rules", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "sync_sources" }),
+      timeoutMs: 120_000,
+    });
+    if (!resp.ok) return null;
+    return (await resp.json()) as ServiceRulesResponse;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveServiceOverride(req: {
+  action?: "upsert" | "delete";
+  pattern: string;
+  serviceId?: string;
+  name?: string;
+  category?: string;
+  iconHost?: string;
+}): Promise<boolean> {
+  try {
+    const resp = await httpRaw("/api/v1/service-rules", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(req),
+    });
+    return resp.ok;
+  } catch {
+    return false;
   }
 }
 

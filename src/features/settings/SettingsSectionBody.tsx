@@ -22,6 +22,7 @@ import { NotifyPanel } from "../../components/gateway/NotifyPanel";
 import { DhcpLedgerPanel } from "../../components/gateway/DhcpLedgerPanel";
 import { WanEventsPanel } from "../../components/gateway/WanEventsPanel";
 import { DnsObservePanel } from "../../components/observe/DnsObservePanel";
+import { ServiceRulesPanel } from "./ServiceRulesPanel";
 import { errorText, getJSON, postJSON } from "../../components/tools/toolsApi";
 import { CapsuleSeg, OutlineSeg } from "../../components/v5/UniFiPrimitives";
 import { PRODUCT } from "../../lib/version";
@@ -351,6 +352,7 @@ export function SettingsSectionBody({
           </div>
         </section>
         <DnsObservePanel snap={snap} live={live} />
+        <ServiceRulesPanel />
       </div>
     );
   }

@@ -8,6 +8,7 @@ import {
   type LiveClientAuditEvent,
   type LiveClientThroughputResponse,
 } from "../../engine/liveAdapter";
+import type { LiveServiceIdentity } from "../../engine/api/telemetryApi";
 import { LiveRefresh, historyInterval, pollVisible } from "../../engine/visiblePolling";
 import type { AuditWindow } from "./useClientLogs";
 import type { ClientModalTab } from "../../components/v5/ClientDetailLogsPanel";
@@ -58,6 +59,7 @@ interface TaggedAuditState {
   window: AuditWindow;
   recentLogs: LiveClientAuditEvent[];
   recentDomains: LiveClientAuditDomain[];
+  recentServices?: Record<string, LiveServiceIdentity>;
 }
 
 const EMPTY_LOGS: LiveClientAuditEvent[] = [];
@@ -158,6 +160,7 @@ export function useClientsHistory(
         window: tpWindow,
         recentLogs: nextLogs,
         recentDomains: nextDomains,
+        recentServices: auditIdentityOk ? auditRes?.services : undefined,
       });
     };
     void load();
@@ -174,5 +177,6 @@ export function useClientsHistory(
     auditWindow: auditMatches ? auditState.window : tpWindow,
     recentLogs: auditMatches ? auditState.recentLogs : EMPTY_LOGS,
     recentDomains: auditMatches ? auditState.recentDomains : EMPTY_DOMAINS,
+    recentServices: auditMatches ? auditState.recentServices : undefined,
   };
 }

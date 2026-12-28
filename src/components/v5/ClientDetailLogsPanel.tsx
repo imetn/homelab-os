@@ -42,7 +42,7 @@ export function ClientDetailLogsPanel({
     event: "7d",
   });
   const [domainQuery, setDomainQuery] = useState("");
-  const [timelineView, setTimelineView] = useState<"slots" | "domains">("slots");
+  const [timelineView, setTimelineView] = useState<"slots" | "domains" | "services">("services");
   const [eventFilter, setEventFilter] = useState<"all" | LiveClientAuditEvent["kind"]>("all");
   const [auditState, setAuditState] = useState<{
     result: { client: string; query: string; data: LiveClientAuditResponse } | null;

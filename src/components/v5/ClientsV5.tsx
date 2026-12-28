@@ -106,7 +106,7 @@ export function ClientsV5({
     [selectedClientId, snap.clients],
   );
 
-  const { tpData, seriesWindow, auditWindow, recentLogs, recentDomains } = useClientsHistory(
+  const { tpData, seriesWindow, auditWindow, recentLogs, recentDomains, recentServices } = useClientsHistory(
     activeClient,
     tpWindow,
     modalTab,
@@ -182,6 +182,7 @@ export function ClientsV5({
           winUpGb={winUpGb}
           recentLogs={recentLogs}
           recentDomains={recentDomains}
+          recentServices={recentServices}
           onStartEditAlias={() => setEditingAlias(true)}
           onCloseClient={() => {
             setEditingAlias(false);
