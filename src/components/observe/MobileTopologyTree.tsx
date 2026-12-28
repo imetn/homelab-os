@@ -1,5 +1,5 @@
 import { tr } from "../../i18n/index.ts";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import {
   IconCable as Cable,
   IconChevronRight as ChevronRight,
@@ -318,6 +318,71 @@ function MobileApBranchCard({
   );
 }
 
+function MobileSwitchBranch({
+  branch,
+  last,
+  wiredDirect,
+  wiredCard,
+  renderAp,
+}: {
+  branch: SwitchBranchModel<MobileApBranch>;
+  last: boolean;
+  wiredDirect: ClientDevice[];
+  wiredCard: ReactNode;
+  renderAp: (branch: MobileApBranch) => ReactNode;
+}) {
+  const showWired = branch.hostsWired && wiredDirect.length > 0;
+  const hasChildren = showWired || branch.children.length > 0 || branch.apBranches.length > 0;
+  const clients = switchClients(branch, wiredDirect);
+  const { rxMbps, txMbps } = measuredRates(clients);
+  const active = (rxMbps ?? 0) + (txMbps ?? 0) > 0.0005;
+  return (
+    <div className="relative">
+      {/* 后面没有同层节点时，遮住接点以下多余的主干线。 */}
+      {last && <span aria-hidden="true" className="absolute -left-[13px] top-[27px] bottom-0 w-[6px] bg-[var(--u5-m-bg)]" />}
+      <span
+        aria-hidden="true"
+        className={`absolute -left-[13px] top-[23px] h-[6px] w-[6px] rounded-full ${
+          active ? "bg-[var(--u5-blue)]" : "bg-[var(--u5-border-strong)]"
+        }`}
+      />
+      <span aria-hidden="true" className="absolute -left-[9px] top-[25.5px] h-[1.5px] w-[9px] bg-[var(--u5-border-strong)]" />
+      <div className="u5-m-card flex min-h-[52px] items-center gap-2.5 px-3.5 py-2">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center">
+          <HardwareGlyph kind="switch" size="sm" />
+        </div>
+        <div className="min-w-0 flex-1 truncate text-[length:var(--u5-fs-md)] font-semibold text-[var(--u5-ink)]">
+          {branch.sw.name}
+        </div>
+        <div className="u5-mono shrink-0 text-right">
+          <div className="text-[length:var(--u5-fs-sm)] font-semibold text-[var(--u5-ink)]">{tr("{0} 台", clients.length)}</div>
+          <div className="flex items-center justify-end gap-1 text-[length:var(--u5-fs-xs)]">
+            <span className={active ? "text-[var(--rate-up)]" : "text-[var(--u5-ink-3)]/70"}>↑{rateLabel(txMbps, true)}</span>
+            <span className={active ? "text-[var(--rate-down)]" : "text-[var(--u5-ink-3)]/70"}>↓{rateLabel(rxMbps, true)}</span>
+          </div>
+        </div>
+      </div>
+      {hasChildren && (
+        <div className="relative mt-3 flex flex-col gap-3 pl-5">
+          <span aria-hidden="true" className="absolute bottom-7 left-[9px] -top-3 w-[1.5px] bg-[var(--u5-border-strong)]" />
+          {branch.children.map((child, i) => (
+            <MobileSwitchBranch
+              key={child.key}
+              branch={child}
+              last={i === branch.children.length - 1 && branch.apBranches.length === 0 && !showWired}
+              wiredDirect={wiredDirect}
+              wiredCard={wiredCard}
+              renderAp={renderAp}
+            />
+          ))}
+          {showWired && wiredCard}
+          {branch.apBranches.map(renderAp)}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function MobileTopologyTree({
   snap,
   groupBy = "type",
@@ -494,47 +559,6 @@ export function MobileTopologyTree({
     </div>
   );
 
-  const renderSwitch = (branch: SwitchBranchModel<MobileApBranch>, last: boolean) => {
-    const clients = switchClients(branch, wiredDirect);
-    const { rxMbps, txMbps } = measuredRates(clients);
-    const active = (rxMbps ?? 0) + (txMbps ?? 0) > 0.0005;
-    return (
-      <div key={branch.key} className="relative">
-        {/* 后面没有同层节点时，遮住接点以下多余的主干线。 */}
-        {last && <span aria-hidden="true" className="absolute -left-[13px] top-[27px] bottom-0 w-[6px] bg-[var(--u5-m-bg)]" />}
-        <span
-          aria-hidden="true"
-          className={`absolute -left-[13px] top-[23px] h-[6px] w-[6px] rounded-full ${
-            active ? "bg-[var(--u5-blue)]" : "bg-[var(--u5-border-strong)]"
-          }`}
-        />
-        <span aria-hidden="true" className="absolute -left-[9px] top-[25.5px] h-[1.5px] w-[9px] bg-[var(--u5-border-strong)]" />
-        <div className="u5-m-card flex min-h-[52px] items-center gap-2.5 px-3.5 py-2">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center">
-            <HardwareGlyph kind="switch" size="sm" />
-          </div>
-          <div className="min-w-0 flex-1 truncate text-[length:var(--u5-fs-md)] font-semibold text-[var(--u5-ink)]">
-            {branch.sw.name}
-          </div>
-          <div className="u5-mono shrink-0 text-right">
-            <div className="text-[length:var(--u5-fs-sm)] font-semibold text-[var(--u5-ink)]">{tr("{0} 台", clients.length)}</div>
-            <div className="flex items-center justify-end gap-1 text-[length:var(--u5-fs-xs)]">
-              <span className={active ? "text-[var(--rate-up)]" : "text-[var(--u5-ink-3)]/70"}>↑{rateLabel(txMbps, true)}</span>
-              <span className={active ? "text-[var(--rate-down)]" : "text-[var(--u5-ink-3)]/70"}>↓{rateLabel(rxMbps, true)}</span>
-            </div>
-          </div>
-        </div>
-        <div className="relative mt-3 flex flex-col gap-3 pl-5">
-          <span aria-hidden="true" className="absolute bottom-7 left-[9px] -top-3 w-[1.5px] bg-[var(--u5-border-strong)]" />
-          {branch.children.map((child, i) =>
-            renderSwitch(child, i === branch.children.length - 1 && branch.apBranches.length === 0 && !(branch.hostsWired && wiredDirect.length > 0)))}
-          {branch.hostsWired && renderWired(true)}
-          {branch.apBranches.map(renderAp)}
-        </div>
-      </div>
-    );
-  };
-
   return (
     <>
       <div
@@ -602,8 +626,16 @@ export function MobileTopologyTree({
           />
 
           {tree.wiredAtRoot && renderWired(false)}
-          {tree.switchBranches.map((branch, i) =>
-            renderSwitch(branch, i === tree.switchBranches.length - 1 && tree.rootAps.length === 0 && directBuckets.length === 0))}
+          {tree.switchBranches.map((branch, i) => (
+            <MobileSwitchBranch
+              key={branch.key}
+              branch={branch}
+              last={i === tree.switchBranches.length - 1 && tree.rootAps.length === 0 && directBuckets.length === 0}
+              wiredDirect={wiredDirect}
+              wiredCard={renderWired(true)}
+              renderAp={renderAp}
+            />
+          ))}
           {tree.rootAps.map(renderAp)}
 
           {/* Unassigned Wireless Fallback Branch */}

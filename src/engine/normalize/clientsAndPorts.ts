@@ -382,17 +382,30 @@ export function normalizePorts(
   return out;
 }
 
-/** 后端已排除循环和不存在的上层，这里只处理字段类型。 */
+/** 规则与后端的 normalizeSwitches 相同：重复 ID 只留第一台，上层不存在或互相循环时改接路由器。 */
 export function normalizeSwitches(live: LiveTelemetryPayload): NetworkSwitch[] {
   if (!Array.isArray(live.switches)) return [];
-  return live.switches
-    .filter((raw) => raw && typeof raw === "object" && cleanStr(raw.id))
-    .map((raw) => ({
-      id: cleanStr(raw.id),
-      name: cleanStr(raw.name) || cleanStr(raw.id),
-      uplinkNodeId: cleanStr(raw.uplinkNode) || "router",
-      wiredClients: raw.wiredClients === true,
-    }));
+  const byId = new Map<string, NetworkSwitch>();
+  let hasWired = false;
+  for (const raw of live.switches) {
+    const id = raw && typeof raw === "object" ? cleanStr(raw.id) : "";
+    if (!id || id === "router" || byId.has(id)) continue;
+    const wiredClients: boolean = raw.wiredClients === true && !hasWired;
+    hasWired ||= wiredClients;
+    byId.set(id, { id, name: cleanStr(raw.name) || id, uplinkNodeId: cleanStr(raw.uplinkNode), wiredClients });
+  }
+  const parent = new Map<string, string>();
+  for (const sw of byId.values()) {
+    if (!byId.has(sw.uplinkNodeId)) sw.uplinkNodeId = "router";
+    for (let at: string | undefined = sw.uplinkNodeId; at && at !== "router"; at = parent.get(at)) {
+      if (at === sw.id) {
+        sw.uplinkNodeId = "router";
+        break;
+      }
+    }
+    parent.set(sw.id, sw.uplinkNodeId);
+  }
+  return [...byId.values()];
 }
 
 export function buildDynamicApNodes(

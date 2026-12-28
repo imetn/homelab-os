@@ -286,24 +286,32 @@ export interface SwitchBranchModel<T> {
   apBranches: T[];
 }
 
-/** 按 site.json 的接线把 AP 挂到交换机下面。没有配置交换机时全部留在 rootAps，画面与原来相同。 */
+/**
+ * 按 site.json 的接线把 AP 挂到交换机下面。没有配置交换机时全部留在 rootAps，画面与原来相同。
+ * 每台交换机只画一次。互相循环而从路由器走不到的，直接接在路由器上。
+ */
 export function groupBySwitch<T extends { ap: ApRadioNode }>(switches: NetworkSwitch[] | undefined, apBranches: T[]) {
-  const list = switches ?? [];
-  const ids = new Set(list.map((s) => s.id));
+  const ids = new Set<string>();
+  const list = (switches ?? []).filter((s) => s.id !== "router" && !ids.has(s.id) && ids.add(s.id));
   const parentOf = (id: string | undefined) => (id && ids.has(id) ? id : "router");
   const wiredHost = list.find((s) => s.wiredClients)?.id;
+  const visited = new Set<string>();
+  const toBranch = (sw: NetworkSwitch): SwitchBranchModel<T> => {
+    visited.add(sw.id);
+    return {
+      sw,
+      key: `switch:${sw.id}`,
+      hostsWired: sw.id === wiredHost,
+      children: under(sw.id),
+      apBranches: apBranches.filter((b) => parentOf(b.ap.switchId) === sw.id),
+    };
+  };
   const under = (parent: string): SwitchBranchModel<T>[] =>
-    list
-      .filter((sw) => parentOf(sw.uplinkNodeId) === parent)
-      .map((sw) => ({
-        sw,
-        key: `switch:${sw.id}`,
-        hostsWired: sw.id === wiredHost,
-        children: under(sw.id),
-        apBranches: apBranches.filter((b) => parentOf(b.ap.switchId) === sw.id),
-      }));
+    list.flatMap((sw) => (parentOf(sw.uplinkNodeId) === parent && !visited.has(sw.id) ? [toBranch(sw)] : []));
+  const switchBranches = under("router");
+  for (const sw of list) if (!visited.has(sw.id)) switchBranches.push(toBranch(sw));
   return {
-    switchBranches: under("router"),
+    switchBranches,
     rootAps: apBranches.filter((b) => parentOf(b.ap.switchId) === "router"),
     wiredAtRoot: !wiredHost,
   };

@@ -147,3 +147,61 @@ test("the phone tree nests the same switches and shows every access point once",
   assert.ok(!nested.includes("台直连网关"));
   assert.ok((await html(undefined)).includes("台直连网关"));
 });
+
+test("duplicate and looping switches are drawn once instead of vanishing or recursing", async () => {
+  const LOOP = [
+    { id: "sw-a", name: "Switch A", uplinkNode: "sw-b", wiredClients: true },
+    { id: "sw-b", name: "Switch B", uplinkNode: "sw-a", wiredClients: true },
+    { id: "sw-a", name: "Copy of A", uplinkNode: "router" },
+    { id: "sw-c", name: "Switch C", uplinkNode: "sw-c" },
+    { id: "sw-d", name: "Switch D", uplinkNode: "missing" },
+    { id: "router", name: "Not a switch", uplinkNode: "sw-a" },
+    { id: " " }, null,
+  ];
+  const { switches } = await homeWithSwitches(LOOP);
+  assert.deepEqual(switches.map((s) => [s.id, s.name, s.uplinkNodeId, s.wiredClients]), [
+    ["sw-a", "Switch A", "sw-b", true], ["sw-b", "Switch B", "router", false],
+    ["sw-c", "Switch C", "router", false], ["sw-d", "Switch D", "router", false],
+  ]);
+
+  // 不经过 normalizeSwitches 也要安全。
+  const raw = LOOP.filter((s) => s?.name).map((s) => ({ ...s, uplinkNodeId: s.uplinkNode, wiredClients: s.wiredClients === true }));
+  const aps = ["sw-a", "sw-b", "sw-c", "sw-d", "gone"].map((switchId, i) => ({ ap: { id: `ap-${i}`, switchId } }));
+  const tree = types.groupBySwitch(raw, aps);
+  const flat = (branches) => branches.flatMap((b) => [b, ...flat(b.children)]);
+  const drawn = flat(tree.switchBranches);
+  assert.deepEqual(drawn.map((b) => b.sw.id).sort(), ["sw-a", "sw-b", "sw-c", "sw-d"]);
+  assert.equal(drawn.find((b) => b.sw.id === "sw-a").sw.name, "Switch A");
+  assert.equal(drawn.filter((b) => b.hostsWired).length, 1);
+  assert.deepEqual([...drawn.flatMap((b) => b.apBranches), ...tree.rootAps].map((b) => b.ap.id).sort(), aps.map((b) => b.ap.id));
+});
+
+test("live telemetry drops switch entries without an id", async () => {
+  const { fetchLiveTelemetry } = await vite.ssrLoadModule("/src/engine/api/telemetryApi.ts");
+  const realFetch = globalThis.fetch;
+  const load = async (switches) => {
+    globalThis.fetch = async () => Response.json({ timestamp: 1000, system: {}, switches });
+    return (await fetchLiveTelemetry()).switches;
+  };
+  try {
+    assert.deepEqual(await load([{ id: "sw-a" }, { id: " " }, { name: "x" }, null, "sw-b"]), [{ id: "sw-a" }]);
+    assert.deepEqual(await load({ id: "sw-a" }), []);
+    assert.equal(await load(undefined), undefined);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("a phone switch with nothing visible below it leaves no gap or trunk line", async () => {
+  const { MobileTopologyTree } = await vite.ssrLoadModule("/src/components/observe/MobileTopologyTree.tsx");
+  const snap = await homeWithSwitches([...SWITCHES, { id: "sw-c", name: "Switch C", uplinkNode: "sw-a" }]);
+  const lists = (apNodes, bandFilter) => renderToStaticMarkup(createElement(MobileTopologyTree, {
+    snap: { ...snap, apNodes }, bandFilter, query: "", onSelectClient: () => {},
+  })).match(/relative mt-3 flex flex-col gap-3 pl-5/g).length;
+  // 主干、Switch A、Switch B 各一个；Switch C 下面没有东西。
+  assert.equal(lists(snap.apNodes, "all"), 3);
+  // Switch B 只带有线设备，筛 5G 后也没有子节点。
+  const noApOnB = snap.apNodes.filter((ap) => ap.switchId !== "sw-b");
+  assert.equal(lists(noApOnB, "all"), 3);
+  assert.equal(lists(noApOnB, "5g"), 2);
+});
