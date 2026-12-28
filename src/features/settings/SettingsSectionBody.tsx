@@ -1,4 +1,5 @@
 import { tr, trServer } from "../../i18n/index.ts";
+import { maskPublicIp, useMaskWanIp } from "../../lib/privacy";
 import React, { useEffect, useState } from "react";
 import { useDeferPageUpdate } from "../../engine/pageUpdate.ts";
 import { IconArrowUpRight as ArrowUpRight, IconRefresh as RefreshCw } from "../../components/v5/KubaiIcons";
@@ -242,6 +243,7 @@ export function SettingsSectionBody({
   systemBackupSlot,
   systemMaintenanceSlot,
 }: SettingsSectionBodyProps) {
+  const [maskWanIp] = useMaskWanIp();
   const [ota, setOta] = useState<OtaStatus | null>(null);
   const [checkingOta, setCheckingOta] = useState(false);
   useDeferPageUpdate(checkingOta);
@@ -305,7 +307,7 @@ export function SettingsSectionBody({
             </div>
             <div className="flex justify-between">
               <span className="text-[var(--u5-ink-3)]">{tr("公网 IPv4")}</span>
-              <span className="u5-mono font-medium text-[var(--u5-ink)]">{snap.router.wanIp || "—"}</span>
+              <span className="u5-mono font-medium text-[var(--u5-ink)]">{snap.router.wanIp ? maskPublicIp(snap.router.wanIp, maskWanIp) : "—"}</span>
             </div>
             <div className="flex flex-col justify-between gap-1 [overflow-wrap:anywhere] md:flex-row">
               <span className="text-[var(--u5-ink-3)]">{tr("IPv6 前缀")}</span>

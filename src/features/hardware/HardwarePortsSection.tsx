@@ -1,4 +1,5 @@
 import { tr } from "../../i18n/index.ts";
+import { maskPublicIp, useMaskWanIp } from "../../lib/privacy";
 import { useState } from "react";
 import type { EthernetPort, FanTelemetry, NetworkSnapshot } from "../../types/network";
 import { DeviceIcon } from "../../components/DeviceIcon";
@@ -253,12 +254,13 @@ export function PortLinkTableSection({
   compact: boolean;
   onSelectPort: (id: string) => void;
 }) {
+  const [maskWanIp] = useMaskWanIp();
   return (
     <>
       {compact && (
         <section className="u5-m-card divide-y divide-[var(--u5-hairline)]">
           <InsetKeyValueRow label={tr("网关 IP")} value={snap.router.gatewayIp || "—"} copyValue={snap.router.gatewayIp} />
-          <InsetKeyValueRow label={tr("外网 IP")} value={snap.router.wanIp || "—"} copyValue={snap.router.wanIp || undefined} />
+          <InsetKeyValueRow label={tr("外网 IP")} value={snap.router.wanIp ? maskPublicIp(snap.router.wanIp, maskWanIp) : "—"} copyValue={snap.router.wanIp ? maskPublicIp(snap.router.wanIp, maskWanIp) : undefined} />
           <InsetKeyValueRow label={tr("系统版本")} value={snap.router.osVersion || "—"} />
           <InsetKeyValueRow label={tr("运行时间")} value={fmtUptimeZh(snap.router.uptimeSec)} />
           <InsetKeyValueRow
@@ -311,8 +313,8 @@ export function PortLinkTableSection({
                   <div className="flex items-center gap-1.5">
                     <span className="font-medium text-[var(--u5-ink)]">{p.role}</span>
                     <PortPeerIcon port={p} size={20} />
-                    <span className="w-0 flex-1 truncate text-[length:var(--u5-fs-sm)] text-[var(--u5-ink-3)]" title={portPeerName(p)}>
-                      {portPeerName(p) || tr("未接入")}
+                    <span className="w-0 flex-1 truncate text-[length:var(--u5-fs-sm)] text-[var(--u5-ink-3)]" title={maskPublicIp(portPeerName(p), maskWanIp)}>
+                      {maskPublicIp(portPeerName(p), maskWanIp) || tr("未接入")}
                     </span>
                   </div>
                 </td>

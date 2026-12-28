@@ -1,4 +1,5 @@
 import { tr } from "../../i18n/index.ts";
+import { maskPublicIp, useMaskWanIp } from "../../lib/privacy";
 import {
   IconCloud as Cloud,
   IconCode as Code2,
@@ -238,6 +239,7 @@ export function OverviewWanSection({
   onOpenDrive,
   onOpenEvents,
 }: OverviewWanSidebarProps) {
+  const [maskWanIp] = useMaskWanIp();
   const routingItems =
     liveApps.length > 0
       ? liveApps.slice(0, 6)
@@ -294,7 +296,7 @@ export function OverviewWanSection({
           <div className="flex flex-col text-[length:var(--u5-fs-sm)]">
             <div className="flex items-center justify-between gap-3 py-[3px]">
               <span className="shrink-0 whitespace-nowrap text-[var(--u5-ink-2)]">WAN IPv4</span>
-              <span className="u5-mono truncate text-right font-medium text-[var(--u5-ink)]">{snap.router.wanIp || "-"}</span>
+              <span className="u5-mono truncate text-right font-medium text-[var(--u5-ink)]">{snap.router.wanIp ? maskPublicIp(snap.router.wanIp, maskWanIp) : "-"}</span>
             </div>
             <div className="flex items-center justify-between gap-3 py-[3px]">
               <span className="shrink-0 whitespace-nowrap text-[var(--u5-ink-2)]">{tr("IPv6 前缀")}</span>
