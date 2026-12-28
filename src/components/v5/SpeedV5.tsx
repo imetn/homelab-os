@@ -43,7 +43,7 @@ const selectSpeedSlice = (s: TelemetryState) => ({
   wanIp: s.snap.router.wanIp,
   publicState: s.snap.router.publicState,
   bufferbloatGrade: s.snap.sqm.bufferbloatGrade,
-  has25g: s.snap.ports.some((p) => p.status === "up-2.5g"),
+  has25g: s.snap.ports.some((p) => p.status === "up-10g" || p.status === "up-2.5g"),
 });
 
 interface SpeedV5Props {
@@ -61,7 +61,7 @@ export function SpeedV5({ snap, mode, modePicker, onRunningChange }: SpeedV5Prop
   const wanIp = snap ? snap.router.wanIp : storeSlice.wanIp;
   const publicState = snap ? snap.router.publicState : storeSlice.publicState;
   const bufferbloatGrade = snap ? snap.sqm.bufferbloatGrade : storeSlice.bufferbloatGrade;
-  const has25g = snap ? snap.ports.some((p) => p.status === "up-2.5g") : storeSlice.has25g;
+  const has25g = snap ? snap.ports.some((p) => p.status === "up-10g" || p.status === "up-2.5g") : storeSlice.has25g;
 
   const compact = useCompactLayout();
   const proxyRefreshAttemptsRef = useRef(0);

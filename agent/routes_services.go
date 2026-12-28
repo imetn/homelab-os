@@ -391,7 +391,7 @@ func (b aiBackend) Overview(_ context.Context) mcp.OverviewSummary {
 	for _, p := range ports {
 		if isPortUpStatus(p.Status) {
 			portsUp++
-		} else if p.WAN {
+		} else if p.WAN || strings.HasPrefix(strings.ToUpper(p.Role), "WAN") {
 			wanPortDown = true
 		}
 	}
