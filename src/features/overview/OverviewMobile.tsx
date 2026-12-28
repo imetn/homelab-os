@@ -2,8 +2,6 @@ import { tr } from "../../i18n/index.ts";
 import { useMemo, useState } from "react";
 import {
   IconChevronRight as ChevronRight,
-  IconEye as Eye,
-  IconEyeOff as EyeOff,
   IconTimeMachine as TimeMachine,
   IconContainer as Container,
   IconCpu as Cpu,
@@ -176,14 +174,6 @@ export function OverviewMobile({
         </div>
 
         <div className="u5-glass-pill">
-          <button
-            type="button"
-            onClick={() => setMaskWanIp(!maskWanIp)}
-            aria-label={maskWanIp ? tr("显示完整公网 IP") : tr("隐藏公网 IP")}
-            className={maskWanIp ? "text-[var(--u5-blue)]" : undefined}
-          >
-            {maskWanIp ? <EyeOff size={17} strokeWidth={1.9} /> : <Eye size={17} strokeWidth={1.9} />}
-          </button>
           <button
             type="button"
             onClick={() => window.dispatchEvent(new CustomEvent("homelab:open-search"))}

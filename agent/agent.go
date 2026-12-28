@@ -110,9 +110,9 @@ type agentSubsystems struct {
 	tools        toolsState // phase 3 tools and the audit trail, see tools_state.go
 	gatewayOps   gatewayOpsState
 	policy6      *policy6State
-	presence     haPresenceCache
-	auth         *AuthManager
-	services     *registry.Store
+	presence      haPresenceCache
+	auth          *AuthManager
+	services      *registry.Store
 }
 
 // agentRateState holds CPU/RAPL/port/WAN rate samples and WAN probe health.
@@ -127,6 +127,7 @@ type agentRateState struct {
 	prevRaplTime    time.Time
 	prevPortSamples map[string]prevPortState
 	wanRates        []RateSample
+	wanLineRates    map[string][]RateSample
 	wanRatePending  bool
 	wanPort         string
 	wanHours        []WANHour
@@ -144,6 +145,13 @@ type agentRateState struct {
 // and sparkline caches. Alias writes are serialized by aliasMu (never acquire
 // while holding mu); lookup maps and lastIPv6OK are protected by mu;
 // aliasesCorrupt is atomic.
+type clientLastAccess struct {
+	UplinkNode string `json:"uplinkNode,omitempty"`
+	Band       string `json:"band,omitempty"`
+	SSID       string `json:"ssid,omitempty"`
+	SwitchPort string `json:"switchPort,omitempty"`
+}
+
 type agentClientIdentity struct {
 	mu               sync.Mutex
 	aliasMu          sync.Mutex // serializes alias writers; never acquire while holding mu
@@ -171,6 +179,9 @@ type agentTelemetryCaches struct {
 	cachedDisks    []DiskTelemetry
 	cachedDocker   []DockerTelemetry
 	tailscale      TailscaleTelemetry
+	pve            *PVETelemetry
+	switchBindings map[string]switchPortBinding
+	switchNodes    []SwitchNodeTelemetry
 	dockerStats    map[string]dockerStatSample
 	dockerPrevCPU  map[string][2]uint64
 	hostServices   []HostServiceTelemetry
@@ -259,7 +270,14 @@ type prevPortState struct {
 func NewAgent(cfg Config) *Agent {
 	dockerTransport := &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			return (&net.Dialer{Timeout: 2 * time.Second}).DialContext(ctx, "unix", cfg.DockerSocket)
+			sock := strings.TrimSpace(cfg.DockerSocket)
+			if addr, ok := strings.CutPrefix(sock, "tcp://"); ok {
+				return (&net.Dialer{Timeout: 2 * time.Second}).DialContext(ctx, "tcp", addr)
+			}
+			if addr, ok := strings.CutPrefix(sock, "http://"); ok {
+				return (&net.Dialer{Timeout: 2 * time.Second}).DialContext(ctx, "tcp", strings.TrimRight(addr, "/"))
+			}
+			return (&net.Dialer{Timeout: 2 * time.Second}).DialContext(ctx, "unix", sock)
 		},
 	}
 	site := config.Load(cfg.DataDir)
@@ -281,8 +299,8 @@ func NewAgent(cfg Config) *Agent {
 			portHistory:  NewPortHistoryStore(cfg.DataDir),
 			autopilot:    NewProxyAutopilot(cfg.DataDir, site.Autopilot),
 			fan:          NewFanController(cfg.DataDir),
-			auth:         newAuthManager(cfg.DataDir),
-			services:     registry.NewStore(cfg.DataDir),
+			auth:          newAuthManager(cfg.DataDir),
+			services:      registry.NewStore(cfg.DataDir),
 		},
 		rates: agentRateState{
 			prevPortSamples: make(map[string]prevPortState),
