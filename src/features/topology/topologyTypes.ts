@@ -85,7 +85,6 @@ export interface BuildGraphInput {
   collapsed: Record<string, boolean>;
   narrow: boolean;
   orientation: "horizontal" | "vertical";
-  maskWanIp?: boolean;
 }
 
 const PERSONAL_KINDS = new Set<DeviceKind>([

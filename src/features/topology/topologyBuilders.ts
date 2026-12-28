@@ -1,7 +1,6 @@
 import { tr } from "../../i18n/index.ts";
 import type { ApRadioNode, ClientDevice, NetworkSnapshot } from "../../types/network";
 import { phoneTree } from "../../components/observe/topologyLayout";
-import { maskPublicIp } from "../../lib/privacy";
 import {
   buildBuckets,
   formatClientLinkTag,
@@ -321,7 +320,7 @@ function makeClientNode(c: ClientDevice, x: number, y: number, withLinkSubtitle:
 }
 
 function buildOrientedGraph(input: BuildGraphInput, isVertical: boolean) {
-  const { snap, groupBy, livingGroups, wiredDirect, bedroomClients, onlineCount, collapsed, narrow, maskWanIp } = input;
+  const { snap, groupBy, livingGroups, wiredDirect, bedroomClients, onlineCount, collapsed, narrow } = input;
   const outNodes: TopoNode[] = [];
   const outEdges: TopoEdge[] = [];
   const totalDown = snap.router.wan1DownMbps;
@@ -417,7 +416,7 @@ function buildOrientedGraph(input: BuildGraphInput, isVertical: boolean) {
         id: `isp-${wl.iface}`,
         ...ispPos,
         title: `${wl.label} · ${shortIsp}`,
-        subtitle: wl.ip ? maskPublicIp(wl.ip, Boolean(maskWanIp)) : wl.device.toUpperCase(),
+        subtitle: wl.ip || wl.device.toUpperCase(),
         kind: "isp",
         carrierId: wl.carrierId || snap.router.ispCarrierId,
         rxMbps: wl.rxMbps,

@@ -1,5 +1,4 @@
 import { tr } from "../../i18n/index.ts";
-import { maskPublicIp, useMaskWanIp } from "../../lib/privacy";
 import { useMemo, useState } from "react";
 import {
   IconCable as Cable,
@@ -332,7 +331,6 @@ export function MobileTopologyTree({
   onlyActiveRate = false,
   uplinkFilter = "all",
 }: MobileTopologyTreeProps) {
-  const [maskWanIp] = useMaskWanIp();
   const [expandedKeys, setExpandedKeys] = useState<Record<string, boolean>>({});
 
   const onlineClients = useMemo(
@@ -561,7 +559,7 @@ export function MobileTopologyTree({
                         return isp ? `${w.label} ${isp}` : w.label;
                       })
                       .join(" · ")
-                  : (snap.router.wanIp ? maskPublicIp(snap.router.wanIp, maskWanIp) : "") || (snap.wanOnline ? tr("WAN1 在线") : tr("WAN 未连接"))}
+                  : snap.router.wanIp || (snap.wanOnline ? tr("WAN1 在线") : tr("WAN 未连接"))}
               </div>
             </div>
           </div>
