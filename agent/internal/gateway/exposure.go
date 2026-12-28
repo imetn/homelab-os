@@ -49,6 +49,10 @@ func exposureProto(p string) string {
 		return "ipv6-icmp"
 	case "1":
 		return "icmp"
+	case "2":
+		return "igmp"
+	case "50":
+		return "esp"
 	}
 	return strings.ToLower(p)
 }
@@ -75,6 +79,9 @@ func StaticExposure(secs []InventorySection) []ExposureEntry {
 		default:
 			continue
 		}
+		// fw4 also accepts "5000:5010", nftables always prints "5000-5010".
+		r.ExternalPort = strings.ReplaceAll(r.ExternalPort, ":", "-")
+		r.InternalPort = strings.ReplaceAll(r.InternalPort, ":", "-")
 		if r.Family == "" || r.Family == "any" {
 			switch {
 			case strings.Contains(r.Target, ":"):
@@ -130,7 +137,7 @@ var (
 	nftNat        = regexp.MustCompile(`\bdnat(?: (ip6?))? to (\S+)`)
 	nftJump       = regexp.MustCompile(`\b(?:jump|goto) ([\w.-]+)`)
 	nftCounter    = regexp.MustCompile(`\bcounter(?: packets \d+ bytes \d+)?`)
-	nftNFProto    = regexp.MustCompile(`\bmeta nfproto (ipv4|ipv6)\b`)
+	nftNFProto    = regexp.MustCompile(`\bmeta nfproto (ipv4|ipv6|2|10)\b`)
 	nftProtoSet   = regexp.MustCompile(`\b(meta l4proto|ip protocol|ip6 nexthdr) \{ ([a-z0-9, -]+) \}`)
 	nftSetLine    = regexp.MustCompile(`^set (\S+) \{$`)
 	nftIfElements = regexp.MustCompile(`^elements = \{ ((?:"[^"]+"(?:, )?)+) \}$`)
@@ -155,11 +162,30 @@ func ExpandProtoSet(line string) []string {
 	return out
 }
 
+// parseAddrPortRange reads a DNAT target with a port range, such as 192.0.2.1:5000-5010.
+func parseAddrPortRange(target string) (ip netip.Addr, ports string, ok bool) {
+	i := strings.LastIndexByte(target, ':')
+	if i < 0 {
+		return ip, "", false
+	}
+	first, last, found := strings.Cut(target[i+1:], "-")
+	start, err := netip.ParseAddrPort(target[:i+1] + first)
+	if !found || err != nil {
+		return ip, "", false
+	}
+	end, err := strconv.ParseUint(last, 10, 16)
+	if err != nil || uint64(start.Port()) > end {
+		return ip, "", false
+	}
+	return start.Addr(), target[i+1:], true
+}
+
 func KernelEntry(line, hook, family string) (r ExposureEntry, ok bool) {
 	r = ExposureEntry{Protocol: "any", Family: map[string]string{"ip": "ipv4", "ip6": "ipv6", "inet": "any"}[family], Source: "kernel"}
 	rest := line
 	if m := nftNFProto.FindStringSubmatch(line); m != nil {
-		r.Family = m[1]
+		// nft -n prints the address family as a number.
+		r.Family = map[string]string{"ipv4": "ipv4", "2": "ipv4", "ipv6": "ipv6", "10": "ipv6"}[m[1]]
 		rest = strings.Replace(rest, m[0], "", 1)
 	}
 	if m := nftDPort.FindStringSubmatch(line); m != nil {
@@ -199,6 +225,8 @@ func KernelEntry(line, hook, family string) (r ExposureEntry, ok bool) {
 		target := m[2]
 		if ap, err := netip.ParseAddrPort(target); err == nil {
 			r.Target, r.InternalPort = ap.Addr().String(), strconv.Itoa(int(ap.Port()))
+		} else if ip, ports, ok := parseAddrPortRange(target); ok {
+			r.Target, r.InternalPort = ip.String(), ports
 		} else if ip, err := netip.ParseAddr(strings.Trim(target, "[]")); err == nil {
 			r.Target, r.InternalPort = ip.String(), r.ExternalPort
 		} else {
