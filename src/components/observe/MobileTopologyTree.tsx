@@ -19,10 +19,13 @@ import {
   buildBuckets,
   filterTopologyClients,
   formatClientLinkTag,
+  groupBySwitch,
   groupTopologyClients,
   measuredRates,
   rateLabel,
+  switchClients,
   type LivingBucketModel,
+  type SwitchBranchModel,
   type TopologyGroupBy,
 } from "../../features/topology/topologyTypes";
 
@@ -426,6 +429,112 @@ export function MobileTopologyTree({
   const upPortCount = snap.ports.filter((p) => p.status !== "down").length;
   const gwTitle = snap.router.model ? snap.router.model.split(" ")[0] : tr("主路由");
 
+  const tree = useMemo(() => groupBySwitch(snap.switches, apBranches), [snap.switches, apBranches]);
+
+  const renderAp = (branch: MobileApBranch) => (
+    <MobileApBranchCard
+      key={branch.ap.id}
+      branch={branch}
+      groupBy={groupBy}
+      expandedKeys={effectiveExpanded}
+      onToggleKey={toggleKey}
+      onSelectClient={onSelectClient}
+    />
+  );
+
+  const renderWired = (behindSwitch: boolean) => wiredDirect.length > 0 && (
+    <div className="relative">
+      <span
+        aria-hidden="true"
+        className={`absolute -left-[13px] top-[25px] h-[6px] w-[6px] rounded-full ${
+          wiredActive ? "bg-[var(--u5-blue)]" : "bg-[var(--u5-border-strong)]"
+        }`}
+      />
+      <span
+        aria-hidden="true"
+        className="absolute -left-[9px] top-[27.5px] h-[1.5px] w-[9px] bg-[var(--u5-border-strong)]"
+      />
+      <div className="u5-m-card">
+        <button
+          type="button"
+          aria-expanded={Boolean(effectiveExpanded["router-wired"])}
+          onClick={() => toggleKey("router-wired")}
+          className="flex min-h-[56px] w-full items-center gap-2.5 px-3.5 py-2.5 text-left transition-colors active:bg-[var(--u5-hover)]"
+        >
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--u5-r-sm)] bg-[var(--u5-blue-soft)] text-[var(--u5-blue)]">
+            <Cable size={16} strokeWidth={2.1} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-[length:var(--u5-fs-md)] font-semibold text-[var(--u5-ink)]">
+              {tr("有线直连 (ETH)")}
+            </div>
+            <div className="u5-mono text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">
+              {behindSwitch ? tr("{0} 台", wiredDirect.length) : tr("{0} 台直连网关", wiredDirect.length)}
+            </div>
+          </div>
+          <div className="u5-mono shrink-0 text-right text-[length:var(--u5-fs-xs)]">
+            <div className={wiredActive ? "text-[var(--rate-up)]" : "text-[var(--u5-ink-3)]/70"}>
+              ↑{rateLabel(wiredRates.txMbps, true)}
+            </div>
+            <div className={wiredActive ? "text-[var(--rate-down)]" : "text-[var(--u5-ink-3)]/70"}>
+              ↓{rateLabel(wiredRates.rxMbps, true)}
+            </div>
+          </div>
+          <ChevronRight
+            size={15}
+            className={`shrink-0 text-[var(--u5-ink-3)] transition-transform ${
+              effectiveExpanded["router-wired"] ? "rotate-90" : ""
+            }`}
+          />
+        </button>
+        {effectiveExpanded["router-wired"] && (
+          <MobileClientList clients={wiredDirect} onSelectClient={onSelectClient} />
+        )}
+      </div>
+    </div>
+  );
+
+  const renderSwitch = (branch: SwitchBranchModel<MobileApBranch>, last: boolean) => {
+    const clients = switchClients(branch, wiredDirect);
+    const { rxMbps, txMbps } = measuredRates(clients);
+    const active = (rxMbps ?? 0) + (txMbps ?? 0) > 0.0005;
+    return (
+      <div key={branch.key} className="relative">
+        {/* 后面没有同层节点时，遮住接点以下多余的主干线。 */}
+        {last && <span aria-hidden="true" className="absolute -left-[13px] top-[27px] bottom-0 w-[6px] bg-[var(--u5-m-bg)]" />}
+        <span
+          aria-hidden="true"
+          className={`absolute -left-[13px] top-[23px] h-[6px] w-[6px] rounded-full ${
+            active ? "bg-[var(--u5-blue)]" : "bg-[var(--u5-border-strong)]"
+          }`}
+        />
+        <span aria-hidden="true" className="absolute -left-[9px] top-[25.5px] h-[1.5px] w-[9px] bg-[var(--u5-border-strong)]" />
+        <div className="u5-m-card flex min-h-[52px] items-center gap-2.5 px-3.5 py-2">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center">
+            <HardwareGlyph kind="switch" size="sm" />
+          </div>
+          <div className="min-w-0 flex-1 truncate text-[length:var(--u5-fs-md)] font-semibold text-[var(--u5-ink)]">
+            {branch.sw.name}
+          </div>
+          <div className="u5-mono shrink-0 text-right">
+            <div className="text-[length:var(--u5-fs-sm)] font-semibold text-[var(--u5-ink)]">{tr("{0} 台", clients.length)}</div>
+            <div className="flex items-center justify-end gap-1 text-[length:var(--u5-fs-xs)]">
+              <span className={active ? "text-[var(--rate-up)]" : "text-[var(--u5-ink-3)]/70"}>↑{rateLabel(txMbps, true)}</span>
+              <span className={active ? "text-[var(--rate-down)]" : "text-[var(--u5-ink-3)]/70"}>↓{rateLabel(rxMbps, true)}</span>
+            </div>
+          </div>
+        </div>
+        <div className="relative mt-3 flex flex-col gap-3 pl-5">
+          <span aria-hidden="true" className="absolute bottom-7 left-[9px] -top-3 w-[1.5px] bg-[var(--u5-border-strong)]" />
+          {branch.children.map((child, i) =>
+            renderSwitch(child, i === branch.children.length - 1 && branch.apBranches.length === 0 && !(branch.hostsWired && wiredDirect.length > 0)))}
+          {branch.hostsWired && renderWired(true)}
+          {branch.apBranches.map(renderAp)}
+        </div>
+      </div>
+    );
+  };
+
   return (
     <>
       <div
@@ -492,70 +601,10 @@ export function MobileTopologyTree({
             className="absolute bottom-7 left-[9px] -top-3 w-[1.5px] bg-[var(--u5-border-strong)]"
           />
 
-          {/* Wired Direct Branch */}
-          {wiredDirect.length > 0 && (
-            <div className="relative">
-              <span
-                aria-hidden="true"
-                className={`absolute -left-[13px] top-[25px] h-[6px] w-[6px] rounded-full ${
-                  wiredActive ? "bg-[var(--u5-blue)]" : "bg-[var(--u5-border-strong)]"
-                }`}
-              />
-              <span
-                aria-hidden="true"
-                className="absolute -left-[9px] top-[27.5px] h-[1.5px] w-[9px] bg-[var(--u5-border-strong)]"
-              />
-              <div className="u5-m-card">
-                <button
-                  type="button"
-                  aria-expanded={Boolean(effectiveExpanded["router-wired"])}
-                  onClick={() => toggleKey("router-wired")}
-                  className="flex min-h-[56px] w-full items-center gap-2.5 px-3.5 py-2.5 text-left transition-colors active:bg-[var(--u5-hover)]"
-                >
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--u5-r-sm)] bg-[var(--u5-blue-soft)] text-[var(--u5-blue)]">
-                    <Cable size={16} strokeWidth={2.1} />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-[length:var(--u5-fs-md)] font-semibold text-[var(--u5-ink)]">
-                      {tr("有线直连 (ETH)")}
-                    </div>
-                    <div className="u5-mono text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">
-                      {tr("{0} 台直连网关", wiredDirect.length)}
-                    </div>
-                  </div>
-                  <div className="u5-mono shrink-0 text-right text-[length:var(--u5-fs-xs)]">
-                    <div className={wiredActive ? "text-[var(--rate-up)]" : "text-[var(--u5-ink-3)]/70"}>
-                      ↑{rateLabel(wiredRates.txMbps, true)}
-                    </div>
-                    <div className={wiredActive ? "text-[var(--rate-down)]" : "text-[var(--u5-ink-3)]/70"}>
-                      ↓{rateLabel(wiredRates.rxMbps, true)}
-                    </div>
-                  </div>
-                  <ChevronRight
-                    size={15}
-                    className={`shrink-0 text-[var(--u5-ink-3)] transition-transform ${
-                      effectiveExpanded["router-wired"] ? "rotate-90" : ""
-                    }`}
-                  />
-                </button>
-                {effectiveExpanded["router-wired"] && (
-                  <MobileClientList clients={wiredDirect} onSelectClient={onSelectClient} />
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* AP & Mesh Branches */}
-          {apBranches.map((branch) => (
-            <MobileApBranchCard
-              key={branch.ap.id}
-              branch={branch}
-              groupBy={groupBy}
-              expandedKeys={effectiveExpanded}
-              onToggleKey={toggleKey}
-              onSelectClient={onSelectClient}
-            />
-          ))}
+          {tree.wiredAtRoot && renderWired(false)}
+          {tree.switchBranches.map((branch, i) =>
+            renderSwitch(branch, i === tree.switchBranches.length - 1 && tree.rootAps.length === 0 && directBuckets.length === 0))}
+          {tree.rootAps.map(renderAp)}
 
           {/* Unassigned Wireless Fallback Branch */}
           {directBuckets.length > 0 && (

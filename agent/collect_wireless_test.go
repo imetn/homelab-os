@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -586,5 +587,27 @@ func TestBuildAPNodesTelemetry(t *testing.T) {
 	}
 	if satAP.Channel5g != "" || satAP.Channel24g != "" {
 		t.Fatalf("mesh satellite should not copy primary AP channels: %+v", satAP)
+	}
+}
+
+func TestSwitchesReachTelemetryWithoutTouchingTheBackhaul(t *testing.T) {
+	site := &config.SiteConfig{
+		Switches: []config.SwitchNode{{ID: "sw-a", Name: "Core"}, {ID: "sw-b", UplinkNode: "sw-a", WiredClients: true}},
+		APNodes:  []config.APNode{{ID: "ap-main", MAC: "02:00:00:AA:01:01", Switch: "sw-b"}},
+	}
+	site.Normalize()
+	want := []SwitchTelemetry{
+		{ID: "sw-a", Name: "Core", UplinkNode: "router"},
+		{ID: "sw-b", Name: "sw-b", UplinkNode: "sw-a", WiredClients: true},
+	}
+	if got := buildSwitchesTelemetry(site); !slices.Equal(got, want) {
+		t.Fatalf("switches = %+v, want %+v", got, want)
+	}
+	clients := []ClientTelemetry{{MAC: "02:00:00:AA:01:01", Online: true, Band: "wired", SSID: "ETH 1G", UplinkNode: "router"}}
+	if got := buildAPNodesTelemetry(site, clients, nil, nil); len(got) != 1 || got[0].Switch != "sw-b" || got[0].Backhaul != "ETH 1G" {
+		t.Fatalf("apNodes = %+v", got)
+	}
+	if got := buildSwitchesTelemetry(&config.SiteConfig{}); got != nil {
+		t.Fatalf("a site without switches must omit the field, got %+v", got)
 	}
 }

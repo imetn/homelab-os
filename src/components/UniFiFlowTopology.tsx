@@ -195,7 +195,7 @@ export function FlowTree({
     () => buildTopologyGraph({ snap, groupBy, livingGroups, wiredDirect, bedroomClients, onlineCount: onlineClients.length, collapsed, narrow, orientation }),
     [snap, groupBy, livingGroups, wiredDirect, bedroomClients, onlineClients.length, collapsed, narrow, orientation],
   );
-  const canvasW = orientation === "horizontal" && !narrow ? Math.min(1220, right + 135) : rawCanvasW;
+  const canvasW = orientation === "horizontal" && !narrow ? right + 135 : rawCanvasW;
   const nodesRef = useRef(nodes);
   nodesRef.current = nodes;
   const spot = useMemo(() => spotlightPath(nodes, edges, spotlightId), [nodes, edges, spotlightId]);

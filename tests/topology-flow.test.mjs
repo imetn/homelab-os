@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
 
 let flow;
@@ -72,4 +74,76 @@ test("folded access points survive a reload and bad saved data falls back to the
 
 test("turning the tree fits it whole, even right after a group was opened", () => {
   assert.match(read("src/components/UniFiFlowTopology.tsx"), /userPositioned\.current = false; anchor\.current = null; \}, \[orientation,/);
+});
+
+const homeWithSwitches = async (switches) => {
+  const { createLiveBaseSnapshot, mergeLiveTelemetry } = await vite.ssrLoadModule("/src/engine/telemetryNormalize.ts");
+  const ap = (id, n, sw) => ({ id, name: id, mac: `02:00:00:00:01:0${n}`, online: true, switch: sw });
+  const client = (n, hostname, band, uplinkNode, rxMbps) =>
+    ({ mac: `02:00:00:00:02:0${n}`, ip: `192.0.2.2${n}`, hostname, online: true, band, uplinkNode, rxMbps, txMbps: 0 });
+  return mergeLiveTelemetry(createLiveBaseSnapshot(), {
+    timestamp: 1000, system: { wanOnline: true }, switches,
+    apNodes: [ap("main", 1, "sw-b"), ap("bedroom", 2, "sw-a"), ap("living", 3, "sw-a")],
+    clients: [
+      client(1, "desk", "wired", "router", 1), client(2, "phone", "5g", "main", 2),
+      client(3, "hub", "wired", "bedroom", 4), client(4, "console", "wired", "living", 8),
+    ],
+  });
+};
+const SWITCHES = [{ id: "sw-a", name: "Switch A", uplinkNode: "router" }, { id: "sw-b", name: "Switch B", uplinkNode: "sw-a", wiredClients: true }];
+
+test("switches from site.json sit between the gateway and what is plugged into them", async () => {
+  const graph = await vite.ssrLoadModule("/src/features/topology/topologyGraph.ts");
+  const draw = (snap, orientation, collapsed = {}) => graph.buildTopologyGraph({
+    snap, groupBy: "type", ...graph.groupTopologyClients(snap.clients, "type"), onlineCount: 4, collapsed, narrow: false, orientation,
+  });
+  const snap = await homeWithSwitches(SWITCHES);
+  for (const orientation of ["horizontal", "vertical"]) {
+    const { nodes, edges, canvasW, canvasH } = draw(snap, orientation);
+    const parent = Object.fromEntries(edges.map((e) => [e.to, e.from]));
+    assert.equal(parent["switch:sw-a"], "gateway");
+    assert.equal(parent["switch:sw-b"], "switch:sw-a");
+    assert.equal(parent.main, "switch:sw-b");
+    assert.equal(parent["ssid-router-wired"], "switch:sw-b");
+    assert.equal(parent.bedroom, "switch:sw-a");
+    assert.equal(parent.living, "switch:sw-a");
+    const byId = new Map(nodes.map((n) => [n.id, n]));
+    assert.equal(byId.size, nodes.length);
+    assert.equal(byId.get("switch:sw-a").rxMbps, 15);
+    assert.equal(byId.get("switch:sw-b").rxMbps, 3);
+    const depth = (id) => byId.get(id)[orientation === "horizontal" ? "x" : "y"];
+    assert.ok(depth("gateway") < depth("switch:sw-a") && depth("switch:sw-a") < depth("switch:sw-b") && depth("switch:sw-b") < depth("main"));
+    for (const n of nodes) assert.ok(n.x > 0 && n.x < canvasW && n.y > 0 && n.y < canvasH, n.id);
+    for (const a of nodes) for (const b of nodes) {
+      if (a !== b) assert.ok(Math.abs(a.x - b.x) >= 60 || Math.abs(a.y - b.y) >= 60, `${a.id} overlaps ${b.id}`);
+    }
+    const folded = draw(snap, orientation, { "switch:sw-b": true }).nodes.map((n) => n.id);
+    assert.ok(folded.includes("switch:sw-b") && folded.includes("bedroom"));
+    assert.ok(!folded.includes("main") && !folded.includes("ssid-router-wired"));
+  }
+});
+
+test("without switches every access point still hangs off the gateway", async () => {
+  const graph = await vite.ssrLoadModule("/src/features/topology/topologyGraph.ts");
+  const snap = await homeWithSwitches(undefined);
+  assert.deepEqual(snap.switches, []);
+  const { nodes, edges } = graph.buildTopologyGraph({
+    snap, groupBy: "type", ...graph.groupTopologyClients(snap.clients, "type"), onlineCount: 4, collapsed: {}, narrow: false, orientation: "horizontal",
+  });
+  for (const id of ["main", "bedroom", "living", "ssid-router-wired"]) assert.equal(edges.find((e) => e.to === id).from, "gateway");
+  assert.equal(nodes.find((n) => n.id === "main").x, 555);
+});
+
+test("the phone tree nests the same switches and shows every access point once", async () => {
+  const { MobileTopologyTree } = await vite.ssrLoadModule("/src/components/observe/MobileTopologyTree.tsx");
+  const html = async (switches) => renderToStaticMarkup(createElement(MobileTopologyTree, {
+    snap: await homeWithSwitches(switches), bandFilter: "all", query: "", onSelectClient: () => {},
+  }));
+  const nested = await html(SWITCHES);
+  const order = ["Switch A", "Switch B", 'title="main"', 'title="bedroom"', 'title="living"'].map((s) => nested.indexOf(s));
+  assert.ok(order[0] > 0);
+  assert.deepEqual([...order].sort((a, b) => a - b), order);
+  assert.equal(nested.match(/title="main"/g).length, 1);
+  assert.ok(!nested.includes("台直连网关"));
+  assert.ok((await html(undefined)).includes("台直连网关"));
 });

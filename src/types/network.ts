@@ -142,6 +142,18 @@ export interface ApRadioNode {
   clientsIot: number;
   clientsWired: number;
   online: boolean;
+  /** 所接交换机的 ID，没有就是直接接在路由器上。 */
+  switchId?: string;
+}
+
+/** site.json 指定的交换机。非网管型交换机不上报状态，所以没有在线或速率数据。 */
+export interface NetworkSwitch {
+  id: string;
+  name: string;
+  /** 上层交换机的 ID，或 "router"。 */
+  uplinkNodeId: string;
+  /** 无法判断位置的有线设备画在这台下面。 */
+  wiredClients: boolean;
 }
 
 export type MeshNode = ApRadioNode;
@@ -478,6 +490,7 @@ export interface NetworkSnapshot {
     publicState: string;
   };
   apNodes: ApRadioNode[];
+  switches: NetworkSwitch[];
   mihomo: {
     rates: RateSample[];
     proxyRates: RateSample[];

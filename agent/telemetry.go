@@ -187,6 +187,7 @@ func (a *Agent) publishTelemetryLocked() {
 		Mode:           "live",
 		Timestamp:      time.Now().UnixMilli(),
 		APNodes:        buildAPNodesTelemetry(a.siteConfig(), clients, ports, radios),
+		Switches:       buildSwitchesTelemetry(a.siteConfig()),
 		System:         sys,
 		Ports:          ports,
 		Disks:          disks,
@@ -627,6 +628,7 @@ func buildAPNodesTelemetry(site *config.SiteConfig, clients []ClientTelemetry, p
 			Location:          strings.TrimSpace(cfgAP.Location),
 			IP:                ip,
 			MAC:               mac,
+			Switch:            cfgAP.Switch,
 			Backhaul:          backhaul,
 			BackhaulSpeedMbps: backhaulSpeed,
 			BackhaulSignalDbm: backhaulSignal,
@@ -641,6 +643,21 @@ func buildAPNodesTelemetry(site *config.SiteConfig, clients []ClientTelemetry, p
 			node.Channel24g = ch24g
 		}
 		out = append(out, node)
+	}
+	return out
+}
+
+func buildSwitchesTelemetry(site *config.SiteConfig) []SwitchTelemetry {
+	if site == nil || len(site.Switches) == 0 {
+		return nil
+	}
+	out := make([]SwitchTelemetry, 0, len(site.Switches))
+	for _, sw := range site.Switches {
+		name := sw.Name
+		if name == "" {
+			name = sw.ID
+		}
+		out = append(out, SwitchTelemetry{ID: sw.ID, Name: name, UplinkNode: sw.UplinkNode, WiredClients: sw.WiredClients})
 	}
 	return out
 }

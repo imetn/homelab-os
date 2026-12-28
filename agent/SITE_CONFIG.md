@@ -28,7 +28,7 @@ A synthetic template is provided in [site.example.json](site.example.json). Real
 | `privateDomains` | `string[]` | Internal/private root domains excluded from external DNS/analytics classification. |
 | `protectedDomains` | `string[]` | Domains protected against accidental local DNS rewrites (`homeassistant.local`, `localhost`, `local`, plus `allowedHosts` and `speedHosts` are always included). |
 
-### 3. Wireless Infrastructure (`apNodes`, `infraMacs`, `infraMacMasks`)
+### 3. Wireless Infrastructure (`apNodes`, `switches`, `infraMacs`, `infraMacMasks`)
 
 - `apNodes[]`: Managed APs and Mesh satellites.
   - `id`, `name`, `model`, `ip`, `mac`, `isMesh`, `location`
@@ -36,6 +36,11 @@ A synthetic template is provided in [site.example.json](site.example.json). Real
   - `radioMacPrefix`: Lowercase substring identifying BSSIDs belonging to this AP.
   - `uplinkNode`, `uplinkBand`, `uplinkSsid`: Topology edge metadata.
   - `radios[]`: Maps wireless interface names (`ifname` exact match or `ifnamePrefix` prefix match) to `uplinkNode`, `band` (`5g` / `2.4g` / `iot`), and `ssid`.
+  - `switch`: ID of the switch this AP is plugged into. Drawn in the topology only; it never overrides the measured backhaul.
+- `switches[]`: Switches to draw in the topology. An unmanaged switch cannot be detected, so describe the cabling here. Without this list every AP hangs off the gateway.
+  - `id`, `name`
+  - `uplinkNode`: ID of the switch above it. Empty, unknown or circular values mean the gateway.
+  - `wiredClients`: Draw wired devices whose position is unknown under this switch instead of the gateway. The first switch with it wins.
 - `infraMacs[]`: Additional infrastructure device MACs excluded from regular client controls.
 - `infraMacMasks[][2]`: `[mask, expected]` 6-byte MAC bitmask pairs identifying multi-BSSID AP radios.
 

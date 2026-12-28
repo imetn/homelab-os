@@ -46,7 +46,21 @@ type APNode struct {
 	UplinkNode     string        `json:"uplinkNode,omitempty"`
 	UplinkBand     string        `json:"uplinkBand,omitempty"`
 	UplinkSSID     string        `json:"uplinkSsid,omitempty"`
+	Switch         string        `json:"switch,omitempty"`
 	Radios         []APRadioRule `json:"radios,omitempty"`
+}
+
+// RouterNode is the uplink ID of the gateway itself.
+const RouterNode = "router"
+
+// SwitchNode 描述一台无法自动发现的非网管型交换机，只用来绘制拓扑图。
+type SwitchNode struct {
+	ID   string `json:"id"`
+	Name string `json:"name,omitempty"`
+	// UplinkNode 是上层交换机的 ID，留空表示直接接在路由器上。
+	UplinkNode string `json:"uplinkNode,omitempty"`
+	// WiredClients 表示无法判断位置的有线设备都画在这台下面，只有第一台有效。
+	WiredClients bool `json:"wiredClients,omitempty"`
 }
 
 // RoomMapping maps a Home Assistant entity or area identifier/keyword to a floorplan room.
@@ -70,6 +84,7 @@ type SiteConfig struct {
 	PrivateDomains   []string               `json:"privateDomains,omitempty"`
 	ProtectedDomains []string               `json:"protectedDomains,omitempty"`
 	APNodes          []APNode               `json:"apNodes,omitempty"`
+	Switches         []SwitchNode           `json:"switches,omitempty"`
 	InfraMACs        []string               `json:"infraMacs,omitempty"`
 	InfraMACMasks    [][2]string            `json:"infraMacMasks,omitempty"`
 	RoomPresence     map[string]RoomMapping `json:"roomPresence,omitempty"`
@@ -231,6 +246,7 @@ func (s *SiteConfig) normalize() {
 		}
 	}
 
+	switchIDs := s.normalizeSwitches()
 	s.apByMAC = make(map[string]APNode, len(s.APNodes))
 	s.infraMACSet = make(map[string]bool, len(s.InfraMACs)+len(s.APNodes))
 	for _, m := range s.InfraMACs {
@@ -240,6 +256,9 @@ func (s *SiteConfig) normalize() {
 	}
 	for i := range s.APNodes {
 		ap := &s.APNodes[i]
+		if ap.Switch = strings.TrimSpace(ap.Switch); !switchIDs[ap.Switch] {
+			ap.Switch = ""
+		}
 		ap.ID = strings.TrimSpace(ap.ID)
 		ap.Name = strings.TrimSpace(ap.Name)
 		ap.Model = strings.TrimSpace(ap.Model)
@@ -277,6 +296,43 @@ func (s *SiteConfig) normalize() {
 		}
 		return s.roomKeysSorted[i] < s.roomKeysSorted[j]
 	})
+}
+
+// normalizeSwitches 清理交换机列表并返回有效的 ID。上层不存在或互相循环时
+// 改接路由器，避免整个分支从拓扑图消失。
+func (s *SiteConfig) normalizeSwitches() map[string]bool {
+	ids := make(map[string]bool, len(s.Switches))
+	kept := make([]SwitchNode, 0, len(s.Switches))
+	hasWired := false
+	for _, sw := range s.Switches {
+		sw.ID = strings.TrimSpace(sw.ID)
+		sw.Name = strings.TrimSpace(sw.Name)
+		sw.UplinkNode = strings.TrimSpace(sw.UplinkNode)
+		if sw.ID == "" || sw.ID == RouterNode || ids[sw.ID] {
+			continue
+		}
+		sw.WiredClients = sw.WiredClients && !hasWired
+		hasWired = hasWired || sw.WiredClients
+		ids[sw.ID] = true
+		kept = append(kept, sw)
+	}
+	parent := make(map[string]string, len(kept))
+	for i := range kept {
+		up := kept[i].UplinkNode
+		if !ids[up] {
+			up = RouterNode
+		}
+		for at := up; at != "" && at != RouterNode; at = parent[at] {
+			if at == kept[i].ID {
+				up = RouterNode
+				break
+			}
+		}
+		kept[i].UplinkNode = up
+		parent[kept[i].ID] = up
+	}
+	s.Switches = kept
+	return ids
 }
 
 func normalizeHost(raw string) string {

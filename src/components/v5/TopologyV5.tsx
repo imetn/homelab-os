@@ -16,6 +16,7 @@ const BASE_SNAP = createLiveBaseSnapshot();
 const selectTopologySlice = (s: TelemetryState) => ({
   router: s.snap.router,
   apNodes: s.snap.apNodes,
+  switches: s.snap.switches,
   clients: s.snap.clients,
   flows: s.snap.flows,
   ports: s.snap.ports,

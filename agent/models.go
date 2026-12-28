@@ -20,6 +20,7 @@ type (
 	SQMTelemetry         = model.SQMTelemetry
 	RadioTelemetry       = model.RadioTelemetry
 	APNodeTelemetry      = model.APNodeTelemetry
+	SwitchTelemetry      = model.SwitchTelemetry
 	TelemetrySnapshot    = model.TelemetrySnapshot
 	SpeedTestResult      = model.SpeedTestResult
 	SpeedSample          = model.SpeedSample

@@ -7,6 +7,7 @@ import type {
   DeviceKind,
   EthernetPort,
   NetworkSnapshot,
+  NetworkSwitch,
 } from "../../types/network.ts";
 import { resolveMacVendor } from "../../data/ouiDatabase.ts";
 import {
@@ -381,6 +382,19 @@ export function normalizePorts(
   return out;
 }
 
+/** 后端已排除循环和不存在的上层，这里只处理字段类型。 */
+export function normalizeSwitches(live: LiveTelemetryPayload): NetworkSwitch[] {
+  if (!Array.isArray(live.switches)) return [];
+  return live.switches
+    .filter((raw) => raw && typeof raw === "object" && cleanStr(raw.id))
+    .map((raw) => ({
+      id: cleanStr(raw.id),
+      name: cleanStr(raw.name) || cleanStr(raw.id),
+      uplinkNodeId: cleanStr(raw.uplinkNode) || "router",
+      wiredClients: raw.wiredClients === true,
+    }));
+}
+
 export function buildDynamicApNodes(
   live: LiveTelemetryPayload,
   nextClients: ClientDevice[],
@@ -431,6 +445,7 @@ export function buildDynamicApNodes(
         clientsIot: finiteNum(raw.clientsIot) ?? counts.clientsIot,
         clientsWired: finiteNum(raw.clientsWired) ?? counts.clientsWired,
         online: typeof raw.online === "boolean" ? raw.online : attached.length > 0,
+        switchId: cleanStr(raw.switch) || undefined,
       };
     });
   }

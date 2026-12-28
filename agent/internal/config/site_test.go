@@ -4,6 +4,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -318,5 +319,43 @@ func TestNilSiteConfigSafe(t *testing.T) {
 	}
 	if s.RescueAddr() != "127.0.0.1:4443" || s.SpeedNodeDisplayLabel() != DefaultSpeedNodeLabel {
 		t.Fatal("nil receiver fallback failed")
+	}
+}
+
+func TestSwitchesKeepEveryBranchReachable(t *testing.T) {
+	cfg := &SiteConfig{
+		Switches: []SwitchNode{
+			{ID: " sw-a ", Name: " Core ", WiredClients: true},
+			{ID: "sw-b", UplinkNode: "sw-a", WiredClients: true},
+			{ID: "sw-b", Name: "duplicate"},
+			{ID: "router"},
+			{ID: ""},
+			{ID: "lost", UplinkNode: "missing"},
+			{ID: "loop-1", UplinkNode: "loop-2"},
+			{ID: "loop-2", UplinkNode: "loop-1"},
+			{ID: "self", UplinkNode: "self"},
+		},
+		APNodes: []APNode{
+			{ID: "ap-main", MAC: "02:00:00:00:00:01", Switch: " sw-b "},
+			{ID: "ap-sat", MAC: "02:00:00:00:00:02", Switch: "missing"},
+		},
+	}
+	cfg.Normalize()
+	want := []SwitchNode{
+		{ID: "sw-a", Name: "Core", UplinkNode: RouterNode, WiredClients: true},
+		{ID: "sw-b", UplinkNode: "sw-a"},
+		{ID: "lost", UplinkNode: RouterNode},
+		{ID: "loop-1", UplinkNode: "loop-2"},
+		{ID: "loop-2", UplinkNode: RouterNode},
+		{ID: "self", UplinkNode: RouterNode},
+	}
+	if !slices.Equal(cfg.Switches, want) {
+		t.Fatalf("switches = %+v, want %+v", cfg.Switches, want)
+	}
+	if cfg.APNodes[0].Switch != "sw-b" || cfg.APNodes[1].Switch != "" {
+		t.Fatalf("AP switches = %q, %q", cfg.APNodes[0].Switch, cfg.APNodes[1].Switch)
+	}
+	if ap, _ := cfg.APByMAC("02:00:00:00:00:01"); ap.Switch != "sw-b" {
+		t.Fatalf("lookup copy lost the switch: %+v", ap)
 	}
 }

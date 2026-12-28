@@ -658,6 +658,7 @@ export const EN: Record<string, string> = {
   "在线": "Online",
   "{0} 台在线 / {1}/{2} 网口": "{0} online / {1}/{2} ports",
   "有线直连 (ETH)": "Wired (ETH)",
+  "交换机": "Switch",
   "{0} 台直连网关": "{0} wired to gateway",
   "其他无线终端": "Other wireless clients",
   "↑ 上行": "↑ Upload",

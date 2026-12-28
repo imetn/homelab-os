@@ -152,8 +152,10 @@ export interface LiveTelemetryPayload {
   wanRates?: NetworkSnapshot["wanRates"];
   traffic24h?: NetworkSnapshot["traffic24h"];
   wanHours?: Parameters<typeof observedHours>[1];
+  switches?: Array<{ id: string; name?: string; uplinkNode?: string; wiredClients?: boolean }>;
   apNodes?: Array<{
     id: string;
+    switch?: string;
     name?: string;
     model?: string;
     location?: string;
@@ -473,6 +475,7 @@ export function createLiveBaseSnapshot(): NetworkSnapshot {
       publicState: tr("WAN 未连接"),
     },
     apNodes: [],
+    switches: [],
     mihomo: {
       rates: [],
       proxyRates: [],

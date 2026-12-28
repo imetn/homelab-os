@@ -303,6 +303,14 @@ type RadioTelemetry struct {
 	ClientsCount      int     `json:"clientsCount"`
 }
 
+// SwitchTelemetry 是 site.json 指定的交换机。非网管型交换机不上报状态，所以只有接线关系。
+type SwitchTelemetry struct {
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	UplinkNode   string `json:"uplinkNode"`
+	WiredClients bool   `json:"wiredClients,omitempty"`
+}
+
 type APNodeTelemetry struct {
 	ID                string `json:"id"`
 	Name              string `json:"name"`
@@ -310,6 +318,7 @@ type APNodeTelemetry struct {
 	Location          string `json:"location,omitempty"`
 	IP                string `json:"ip,omitempty"`
 	MAC               string `json:"mac,omitempty"`
+	Switch            string `json:"switch,omitempty"`
 	Backhaul          string `json:"backhaul,omitempty"`
 	BackhaulSpeedMbps int    `json:"backhaulSpeedMbps,omitempty"`
 	BackhaulSignalDbm int    `json:"backhaulSignalDbm,omitempty"`
@@ -328,6 +337,7 @@ type TelemetrySnapshot struct {
 	WANRates   []RateSample       `json:"wanRates"`
 	WANHours   []WANHour          `json:"wanHours"`
 	APNodes    []APNodeTelemetry  `json:"apNodes,omitempty"`
+	Switches   []SwitchTelemetry  `json:"switches,omitempty"`
 	Mode       string             `json:"mode"`
 	Compact    bool               `json:"compact,omitempty"`
 	Timestamp  int64              `json:"timestamp"`

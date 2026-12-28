@@ -5,6 +5,7 @@ import type { DeviceKind, EthernetPort } from "../types/network";
 export type GlyphKind =
   | "isp"
   | "gateway"
+  | "switch"
   | "ap"
   | "mesh"
   | "proxy-node"
@@ -221,6 +222,18 @@ export function HardwareGlyph({
 
       case "gateway":
         return <N150Chassis size={{xs:27, sm:35, md:86, lg:132}[size]} ports={ports} />;
+
+      case "switch":
+        return (
+          <svg viewBox="0 0 48 48" className={productClass} aria-label={tr("交换机")}>
+            <path d="M9 17h30l5 7H4z" fill="#94a3b8" />
+            <rect x="4" y="23" width="40" height="13" rx="2.5" fill="#475569" stroke="#64748b" />
+            {[8, 14, 20, 26, 32].map((x) => (
+              <rect key={x} x={x} y="27.5" width="4.4" height="4.6" rx="0.8" fill="#101928" />
+            ))}
+            <circle cx="40" cy="29.8" r="1.4" fill="#10b981" />
+          </svg>
+        );
 
       case "ap":
       case "router-ap":

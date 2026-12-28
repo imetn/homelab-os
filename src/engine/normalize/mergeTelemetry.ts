@@ -29,7 +29,7 @@ import {
   sanitizeActiveApps,
   type LiveTelemetryPayload,
 } from "./baseSnapshot.ts";
-import { buildDynamicApNodes, normalizeClients, normalizePorts } from "./clientsAndPorts.ts";
+import { buildDynamicApNodes, normalizeClients, normalizePorts, normalizeSwitches } from "./clientsAndPorts.ts";
 
 const BYTES_PER_MIB = 1024 * 1024;
 const flowListSampledAt = new WeakMap<LiveFlow[], number>();
@@ -121,6 +121,7 @@ export function mergeLiveTelemetry(
   const nextClients = normalizeClients(base, live);
   const nextPorts = reuseArrayIfEqual(base.ports, normalizePorts(live, nextClients, lanPortsMap), (p) => p.id);
   const nextApNodes = reuseArrayIfEqual(base.apNodes, buildDynamicApNodes(live, nextClients, lanPortsMap), (n) => n.id);
+  const nextSwitches = reuseArrayIfEqual(base.switches, normalizeSwitches(live), (s) => s.id);
 
   // Real disks — never fabricate SMART health or zero I/O rates when backend omits them
   const rawDisks = Array.isArray(live?.disks) ? live.disks : [];
@@ -603,6 +604,7 @@ export function mergeLiveTelemetry(
     wanUptime: total ? (online / total) * 100 : null,
     router: nextRouter,
     apNodes: nextApNodes,
+    switches: nextSwitches,
     ports: nextPorts,
     clients: nextClients,
     storage: nextStorage,
