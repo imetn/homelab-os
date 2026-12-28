@@ -266,6 +266,24 @@ func TestAutopilotWanOfflineUsesExplicitProbeFlag(t *testing.T) {
 	}
 }
 
+func TestReadCPUTempCReadsDeviceTreeCPUZone(t *testing.T) {
+	dir := t.TempDir()
+	for name, zone := range map[string][2]string{
+		"thermal_zone0": {"gpu-thermal", "61000"},
+		"thermal_zone1": {"cpu-thermal", "52582"},
+	} {
+		z := filepath.Join(dir, name)
+		if err := os.MkdirAll(z, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		_ = os.WriteFile(filepath.Join(z, "type"), []byte(zone[0]+"\n"), 0o644)
+		_ = os.WriteFile(filepath.Join(z, "temp"), []byte(zone[1]+"\n"), 0o644)
+	}
+	if got := readCPUTempCPtr(filepath.Join(dir, "thermal_zone*")); got == nil || *got != 52.6 {
+		t.Fatalf("expected 52.6 from cpu-thermal, got %v", got)
+	}
+}
+
 func TestReadCPUTempCDoesNotSubstituteNonCPUSensor(t *testing.T) {
 	dir := t.TempDir()
 	z0 := filepath.Join(dir, "thermal_zone0")

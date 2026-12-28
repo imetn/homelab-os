@@ -191,7 +191,7 @@ func (a *Agent) readSystem(conntrackTotal int) SystemTelemetry {
 	return out
 }
 
-// readCPUTempCPtr reads only an explicit CPU package thermal zone; if absent or unreadable,
+// readCPUTempCPtr reads only an explicit CPU thermal zone; if absent or unreadable,
 // returns nil rather than fabricating 0 or substituting an unrelated board/PCI/Wi-Fi sensor.
 func readCPUTempCPtr(zoneGlob string) *float64 {
 	zones, err := filepath.Glob(zoneGlob)
@@ -199,7 +199,10 @@ func readCPUTempCPtr(zoneGlob string) *float64 {
 		return nil
 	}
 	for _, z := range zones {
-		if readTrim(filepath.Join(z, "type")) != "x86_pkg_temp" {
+		switch readTrim(filepath.Join(z, "type")) {
+		case "x86_pkg_temp":
+		case "cpu-thermal": // device tree name on Raspberry Pi and many other ARM boards
+		default:
 			continue
 		}
 		tBytes, err := os.ReadFile(filepath.Join(z, "temp"))
