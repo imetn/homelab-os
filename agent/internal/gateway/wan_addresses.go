@@ -22,6 +22,7 @@ import (
 const WANJournalName = "wan-addresses"
 
 type WANAssignment struct {
+	Protocol  string `json:"-"`
 	At        int64  `json:"at"`
 	IP        string `json:"ipv4"`
 	Prefix    string `json:"ipv6Prefix,omitempty"`
@@ -31,18 +32,13 @@ type WANAssignment struct {
 	NewPrefix bool   `json:"newPrefix,omitempty"`
 }
 
-// ParseWANAssignment extracts PPPoE IPv4 and delegated IPv6 prefix from a netifd dump.
+// ParseWANAssignment extracts the active WAN IPv4 and delegated IPv6 prefix from a netifd dump.
 // An interface address (including the WAN's own global IPv6 address) is not a delegated prefix.
 func ParseWANAssignment(raw []byte, session string) WANAssignment {
 	var status struct {
 		Interfaces []struct {
-			Name      string `json:"interface"`
-			Device    string `json:"l3_device"`
-			Up        bool   `json:"up"`
-			Proto     string `json:"proto"`
-			Addresses []struct {
-				Address string `json:"address"`
-			} `json:"ipv4-address"`
+			Name string `json:"interface"`
+			WANStatus
 			Prefixes []struct {
 				Address   string `json:"address"`
 				Mask      int    `json:"mask"`
@@ -54,23 +50,22 @@ func ParseWANAssignment(raw []byte, session string) WANAssignment {
 	if json.Unmarshal(raw, &status) != nil || session == "" {
 		return WANAssignment{}
 	}
-	out := WANAssignment{Session: session}
+	var wan WANStatus
 	for _, nic := range status.Interfaces {
-		if !nic.Up || nic.Device != "pppoe-wan" {
+		if nic.Name == "wan" {
+			wan = nic.WANStatus
+			break
+		}
+	}
+	out := WANAssignment{Session: session, IP: wan.IPv4(), Protocol: wan.Proto}
+	if out.IP == "" {
+		return WANAssignment{}
+	}
+	for _, nic := range status.Interfaces {
+		if !nic.Up || nic.L3Device != wan.L3Device {
 			continue
 		}
 		switch nic.Name {
-		case "wan":
-			if nic.Proto != "pppoe" {
-				continue
-			}
-			for _, item := range nic.Addresses {
-				ip, err := netip.ParseAddr(item.Address)
-				if err == nil && ip.Is4() && ip.IsGlobalUnicast() {
-					out.IP = ip.String()
-					break
-				}
-			}
 		case "wan6", "wan_6":
 			for _, pd := range nic.Prefixes {
 				if pd.Mask < 1 || pd.Mask > 128 || (pd.Valid != nil && *pd.Valid == 0) || (pd.Preferred != nil && *pd.Preferred == 0) {
@@ -92,8 +87,12 @@ func ParseWANAssignment(raw []byte, session string) WANAssignment {
 }
 
 func readWANAssignment(ctx context.Context, boot string) WANAssignment {
-	nic, err := net.InterfaceByName("pppoe-wan")
-	if err != nil || nic.Flags&net.FlagUp == 0 || boot == "" {
+	wan := ReadWANStatus(ctx)
+	if boot == "" || wan.IPv4() == "" {
+		return WANAssignment{}
+	}
+	nic, err := net.InterfaceByName(wan.L3Device)
+	if err != nil || nic.Flags&net.FlagUp == 0 {
 		return WANAssignment{}
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
@@ -110,11 +109,15 @@ func readWANAssignment(ctx context.Context, boot string) WANAssignment {
 	}
 	// A service restart keeps the existing kernel link. A new PPP link gets
 	// another index, even if the ISP leases the very same IPv4 address.
-	live, err := net.InterfaceByName("pppoe-wan")
-	if err != nil || live.Index != nic.Index {
+	live, err := net.InterfaceByName(wan.L3Device)
+	if err != nil || live.Index != nic.Index || live.Flags&net.FlagUp == 0 {
 		return WANAssignment{}
 	}
-	return ParseWANAssignment(raw, fmt.Sprintf("%s/%d", boot, nic.Index))
+	assignment := ParseWANAssignment(raw, fmt.Sprintf("%s/%d", boot, nic.Index))
+	if assignment.IP != wan.IPv4() {
+		return WANAssignment{}
+	}
+	return assignment
 }
 
 // Only the latest comparison keys survive expiry of the daily events.
@@ -310,7 +313,7 @@ func (j *WANJournal) Observe(now time.Time, e WANAssignment) (*model.WANAddressS
 	e.At = now.Unix()
 	prev := j.last
 	if prev.Session != "" {
-		e.Redial = WANKey(e.Session) != prev.Session
+		e.Redial = (e.Protocol == "" || e.Protocol == "pppoe") && WANKey(e.Session) != prev.Session
 		e.NewIP = WANKey(e.IP) != prev.IP
 		e.NewPrefix = e.Prefix != "" && prev.Prefix != "" && WANKey(e.Prefix) != prev.Prefix
 	}

@@ -1,5 +1,12 @@
 # HomeLab OS
 
+<a href="https://trendshift.io/repositories/431583" target="_blank" rel="noopener noreferrer">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://trendshift.io/api/badge/trendshift/repositories/431583/daily?language=Go&amp;theme=dark" />
+    <img src="https://trendshift.io/api/badge/trendshift/repositories/431583/daily?language=Go" alt="imetn/homelab-os | Trendshift" width="250" height="55" />
+  </picture>
+</a>
+
 跑在 OpenWrt 家用网关上的控制台：看清每台设备在做什么，随手管控，改网络也不会把自己锁在外面。一个 Go 程序加一套网页，不需要外部数据库，也不需要云账号。
 
 中文 | [English](README.en.md)
@@ -51,9 +58,9 @@
 
 | | |
 | --- | --- |
-| 架构 | 只支持 x86-64。机箱图按上面那台网关绘制 |
+| 架构 | x86-64，或 arm64（如树莓派 4B，只在模拟环境装过，[先看安装说明](docs/INSTALL.md#arm64-网关)）。机箱图按上面那台网关绘制 |
 | 系统 | OpenWrt，fw4（nftables），cgroup v2，并装好 `curl` |
-| 网络 | WAN 为 `eth0` 上的 PPPoE（`pppoe-wan`），LAN 为 `br-lan` |
+| 网络 | 通过 netifd 的 `wan` 接口识别 PPPoE、DHCP 或静态 IPv4，LAN 为 `br-lan` |
 | 时区 | 每日统计和排期用北京时间 |
 | HTTPS | 自带的 Caddy 配置需要一个托管在 Cloudflare 的域名 |
 | 可选 | Docker、Mihomo（Nikki）、Home Assistant、开了 SSH 的小米 AP 或 TP-Link Deco |

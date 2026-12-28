@@ -269,7 +269,6 @@ export const EN: Record<string, string> = {
   "全双工": "Full duplex",
   "半双工": "Half duplex",
   "链路断开": "Link down",
-  "PPPoE 上联": "PPPoE uplink",
   "终端 ({0})": "Clients ({0})",
   "端口时光机": "Port time machine",
   "等待下一次采样": "Waiting for the next sample",
@@ -1167,11 +1166,10 @@ export const EN: Record<string, string> = {
   "无法校验变更，请等待自动还原": "Could not verify the change. Wait for the automatic revert.",
   "未确认更改，请等待自动还原": "Change not confirmed. Wait for the automatic revert.",
   // engine/normalize/baseSnapshot.ts
-  "上联 WAN (PPPoE)": "WAN uplink (PPPoE)",
+  "上联 WAN": "WAN uplink",
   "HTTPS 自动证书反代 (Cloudflare DNS-01)": "HTTPS reverse proxy with auto certificates (Cloudflare DNS-01)",
   "智能家居中枢 (米家 / HomeKit)": "Smart home hub (Mijia / HomeKit)",
   "网盘聚合与 WebDAV (Infuse)": "Cloud drive aggregator & WebDAV (Infuse)",
-  "WAN 未拨号": "WAN not connected",
   "未启动 (Nikki 已停止)": "Not running (Nikki stopped)",
   "随 Nikki 代理分流": "Follows Nikki proxy routing",
   // engine/normalize/clientsAndPorts.ts
@@ -1224,8 +1222,6 @@ export const EN: Record<string, string> = {
   "主路由有线": "Main router, wired",
   "{0} 等 {1} 台": "{0} and others, {1} total",
   // engine/normalize/mergeTelemetry.ts
-  "WAN (PPPoE) (在线)": "WAN (PPPoE) (online)",
-  "PPPoE 已拨号 / 桥接直通": "PPPoE connected / bridged",
   "实时连接 /var/run/docker.sock ({0})": "Live via /var/run/docker.sock ({0})",
   "底座直连": "Direct from host",
   "宿主机实时运行中": "Running live on the host",

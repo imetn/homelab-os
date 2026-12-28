@@ -10,7 +10,8 @@ target="root@$ROUTER_HOST"
 default_app=/mnt/nvme-docker/apps/hl-home
 app="${HL_APP_DIR:-$default_app}"
 mount_point="${HL_DATA_MOUNT:-/mnt/nvme-docker}"
-binary="$ROOT_DIR/deploy/bin/homelab-agent-linux-amd64"
+arch=amd64
+binary="$ROOT_DIR/deploy/bin/homelab-agent-linux-$arch"
 
 check_arguments() {
   local safe='^/[A-Za-z0-9._/-]+$'
@@ -24,19 +25,30 @@ check_arguments() {
   fi
 }
 
+detect_architecture() {
+  # Ask before the long build starts. An unknown processor stops here, with nothing changed.
+  local machine
+  machine=$(ssh "$target" "uname -m") || return 1
+  case "$machine" in
+    x86_64) arch=amd64 ;;
+    aarch64) arch=arm64 ;;
+    *) echo "Only x86-64 and arm64 gateways are supported, this one is $machine" >&2; return 1 ;;
+  esac
+  binary="$ROOT_DIR/deploy/bin/homelab-agent-linux-$arch"
+}
+
 build_gateway() {
   cd "$ROOT_DIR"
   pnpm test
   (cd agent && go vet ./...)
   pnpm build
   mkdir -p deploy/bin
-  (cd agent && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o "$binary" .)
+  (cd agent && CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath -ldflags="-s -w" -o "$binary" .)
 }
 
 initialize_gateway() {
   # Refuse to touch the gateway until the parts only its owner can provide exist.
   ssh "$target" "set -e
-    [ \"\$(uname -m)\" = x86_64 ] || { echo \"This build is for x86-64, the gateway is \$(uname -m)\" >&2; exit 1; }
     for tool in curl flock jsonfilter nft sha256sum; do
       command -v \$tool >/dev/null || { echo \"Install \$tool on the gateway first\" >&2; exit 1; }
     done
@@ -44,6 +56,13 @@ initialize_gateway() {
     test -s '$app/site.json' || { echo 'Create $app/site.json first, see agent/SITE_CONFIG.md' >&2; exit 1; }
     [ \"\$(jsonfilter -e '@.storageMounts.routerDataDir' < '$app/site.json')\" = '$app' ] ||
       { echo 'storageMounts.routerDataDir in site.json must be $app' >&2; exit 1; }
+    # Without these limits neither service starts. Raspberry Pi kernels turn memory off by default.
+    if [ '$arch' = arm64 ]; then
+      for controller in cpu memory pids; do
+        grep -qw \$controller /sys/fs/cgroup/cgroup.subtree_control ||
+          { echo \"Turn on the cgroup controller \$controller first, see docs/INSTALL.md\" >&2; exit 1; }
+      done
+    fi
     mkdir -p /usr/local/bin '$app/deploy'"
   # Choose the console password before anything is installed. It goes over stdin only.
   # A failed connection must not look like a missing file: that would replace the login.
@@ -91,9 +110,9 @@ deploy_gateway() {
   sha=$(shasum -a 256 "$binary" | awk '{print $1}')
   stage=$(ssh "$target" "set -e; grep -q ' $mount_point ' /proc/mounts; cd '$app'; mktemp -d .release.XXXXXX")
   [[ "$stage" =~ ^\.release\.[a-zA-Z0-9]+$ ]] || return 1
-  COPYFILE_DISABLE=1 tar --no-xattrs -czf - -C "$ROOT_DIR" dist deploy/bin/homelab-agent-linux-amd64 deploy/homelab-guardian.init |
+  COPYFILE_DISABLE=1 tar --no-xattrs -czf - -C "$ROOT_DIR" dist "deploy/bin/homelab-agent-linux-$arch" deploy/homelab-guardian.init |
     ssh "$target" "tar -C '$app/$stage' -xzf -"
-  ssh "$target" "sh -se -- '$stage' '$sha' '$version' '$install_mode' '$app'" <<'REMOTE'
+  ssh "$target" "sh -se -- '$stage' '$sha' '$version' '$install_mode' '$app' '$arch'" <<'REMOTE'
 cd "${5:-/mnt/nvme-docker/apps/hl-home}"
 stage=$1
 expected=$2
@@ -134,7 +153,7 @@ if [ "$first_install" = no ]; then
   cp -p "$init" "$stage/previous-guardian.init"
   cp -p "$guard" "$stage/previous-guardian"
 fi
-new=$stage/deploy/bin/homelab-agent-linux-amd64
+new=$stage/deploy/bin/homelab-agent-linux-${6:-amd64}
 check_sha() {
   actual=$(sha256sum "$1") || return 1
   [ "${actual%% *}" = "$expected" ]
@@ -306,6 +325,7 @@ REMOTE
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   check_arguments
+  detect_architecture
   build_gateway
   if [[ "${2:-}" == --init ]]; then initialize_gateway; fi
   deploy_gateway "${2:-}"

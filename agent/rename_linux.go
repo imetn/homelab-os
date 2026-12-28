@@ -1,4 +1,4 @@
-//go:build linux && amd64
+//go:build linux && (amd64 || arm64)
 
 package main
 
@@ -10,8 +10,7 @@ import (
 
 const (
 	atFdcwd             = -100
-	sysRenameat2        = 316 // Linux x86_64 __NR_renameat2
-	renameNoReplaceFlag = 1   // RENAME_NOREPLACE
+	renameNoReplaceFlag = 1 // RENAME_NOREPLACE
 )
 
 // renameNoReplace atomically renames oldPath to newPath using Linux renameat2(RENAME_NOREPLACE).

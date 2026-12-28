@@ -28,11 +28,13 @@ fi
 echo "==> staticcheck@${STATICCHECK_VERSION} ./..."
 go run "honnef.co/go/tools/cmd/staticcheck@${STATICCHECK_VERSION}" ./...
 
-echo "==> GOOS=linux GOARCH=amd64 go build & test -c ./..."
-GOOS=linux GOARCH=amd64 go build -o /dev/null .
-while IFS= read -r pkg; do
-  GOOS=linux GOARCH=amd64 go test -c -o /dev/null "${pkg}"
-done < <(GOOS=linux GOARCH=amd64 go list ./...)
+for arch in amd64 arm64; do
+  echo "==> GOOS=linux GOARCH=${arch} go build & test -c ./..."
+  GOOS=linux GOARCH="${arch}" go build -o /dev/null .
+  while IFS= read -r pkg; do
+    GOOS=linux GOARCH="${arch}" go test -c -o /dev/null "${pkg}"
+  done < <(GOOS=linux GOARCH="${arch}" go list ./...)
+done
 
 echo "==> go test -race -count=1 ./..."
 go test -race -count=1 ./...

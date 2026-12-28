@@ -13,6 +13,7 @@ import (
 
 	"homelab-agent/internal/auth"
 	"homelab-agent/internal/config"
+	gw "homelab-agent/internal/gateway"
 	"homelab-agent/internal/mcp"
 	"homelab-agent/internal/ops"
 	"homelab-agent/internal/registry"
@@ -385,7 +386,7 @@ func TestAIOverviewPortsAndWANRateFreshness(t *testing.T) {
 		cache: agentTelemetryCaches{
 			cachedSystem: SystemTelemetry{Host: "HomeLab Gateway", WanOnline: true},
 			cachedPorts: []PortTelemetry{
-				{ID: "eth0", Status: "up-2.5g"},
+				{ID: "eth0", WAN: true, Status: "up-2.5g"},
 				{ID: "eth1", Status: "up-1g"},
 				{ID: "eth2", Status: "down"},
 			},
@@ -421,7 +422,7 @@ func TestAIOverviewPortsAndWANRateFreshness(t *testing.T) {
 	}
 
 	// Disconnected eth0 with recent sample must omit WAN rates immediately.
-	a.cache.cachedPorts = []PortTelemetry{{ID: "eth0", Status: "down"}}
+	a.cache.cachedPorts = []PortTelemetry{{ID: "eth0", WAN: true, Status: "down"}}
 	ov = (aiBackend{a}).Overview(context.Background())
 	if ov.PortsUp != 0 || ov.WANUpMbps != nil || ov.WANDownMbps != nil {
 		t.Fatalf("down eth0 must omit WAN rates, got portsUp=%d up=%v down=%v", ov.PortsUp, ov.WANUpMbps, ov.WANDownMbps)
@@ -429,12 +430,12 @@ func TestAIOverviewPortsAndWANRateFreshness(t *testing.T) {
 
 	// Exercise live applyPortReads transitions: baseline -> delta -> link down -> vanish -> re-baseline -> live delta.
 	t0 := time.Now().Add(-3 * time.Second)
-	applyPortReads(a, []rawPortRead{{name: "eth0", state: "up", speed: 2500, speedOK: true, rxB: 1000, rxOK: true, txB: 500, txOK: true, sampleAt: t0}}, map[string]bool{"eth0": true}, t0)
+	applyPortReads(a, []rawPortRead{{name: "eth0", state: "up", speed: 2500, speedOK: true, rxB: 1000, rxOK: true, txB: 500, txOK: true, sampleAt: t0}}, map[string]bool{"eth0": true}, t0, gw.WANStatus{Device: "eth0"})
 	if !a.rates.wanRatePending {
 		t.Fatalf("first eth0 baseline sample must stay pending")
 	}
 	t1 := t0.Add(2 * time.Second)
-	applyPortReads(a, []rawPortRead{{name: "eth0", state: "up", speed: 2500, speedOK: true, rxB: 1000 + 4_000_000, rxOK: true, txB: 500 + 2_000_000, txOK: true, sampleAt: t1}}, map[string]bool{"eth0": true}, t1)
+	applyPortReads(a, []rawPortRead{{name: "eth0", state: "up", speed: 2500, speedOK: true, rxB: 1000 + 4_000_000, rxOK: true, txB: 500 + 2_000_000, txOK: true, sampleAt: t1}}, map[string]bool{"eth0": true}, t1, gw.WANStatus{Device: "eth0"})
 	if a.rates.wanRatePending {
 		t.Fatalf("valid eth0 delta should clear wanRatePending")
 	}
@@ -444,7 +445,7 @@ func TestAIOverviewPortsAndWANRateFreshness(t *testing.T) {
 	}
 	// Link down clears availability immediately.
 	t2 := t1.Add(time.Second)
-	applyPortReads(a, []rawPortRead{{name: "eth0", state: "down", sampleAt: t2}}, map[string]bool{"eth0": true}, t2)
+	applyPortReads(a, []rawPortRead{{name: "eth0", state: "down", sampleAt: t2}}, map[string]bool{"eth0": true}, t2, gw.WANStatus{Device: "eth0"})
 	if !a.rates.wanRatePending {
 		t.Fatalf("eth0 down must set wanRatePending=true")
 	}
@@ -453,13 +454,13 @@ func TestAIOverviewPortsAndWANRateFreshness(t *testing.T) {
 		t.Fatalf("expected omitted WAN rates while eth0 down")
 	}
 	// Interface vanishes -> stays pending.
-	applyPortReads(a, nil, map[string]bool{}, t2.Add(time.Second))
+	applyPortReads(a, nil, map[string]bool{}, t2.Add(time.Second), gw.WANStatus{Device: "eth0"})
 	if !a.rates.wanRatePending {
 		t.Fatalf("missing eth0 must set wanRatePending=true")
 	}
 	// Reconnect first sample only re-baselines -> still pending and omitted.
 	t3 := time.Now().Add(-2 * time.Second)
-	applyPortReads(a, []rawPortRead{{name: "eth0", state: "up", speed: 2500, speedOK: true, rxB: 10_000, rxOK: true, txB: 5_000, txOK: true, sampleAt: t3}}, map[string]bool{"eth0": true}, t3)
+	applyPortReads(a, []rawPortRead{{name: "eth0", state: "up", speed: 2500, speedOK: true, rxB: 10_000, rxOK: true, txB: 5_000, txOK: true, sampleAt: t3}}, map[string]bool{"eth0": true}, t3, gw.WANStatus{Device: "eth0"})
 	if !a.rates.wanRatePending {
 		t.Fatalf("eth0 reconnect baseline must stay pending")
 	}
@@ -469,7 +470,7 @@ func TestAIOverviewPortsAndWANRateFreshness(t *testing.T) {
 	}
 	// Second sample after reconnect produces valid live delta.
 	t4 := t3.Add(2 * time.Second)
-	applyPortReads(a, []rawPortRead{{name: "eth0", state: "up", speed: 2500, speedOK: true, rxB: 10_000 + 2_000_000, rxOK: true, txB: 5_000 + 1_000_000, txOK: true, sampleAt: t4}}, map[string]bool{"eth0": true}, t4)
+	applyPortReads(a, []rawPortRead{{name: "eth0", state: "up", speed: 2500, speedOK: true, rxB: 10_000 + 2_000_000, rxOK: true, txB: 5_000 + 1_000_000, txOK: true, sampleAt: t4}}, map[string]bool{"eth0": true}, t4, gw.WANStatus{Device: "eth0"})
 	if a.rates.wanRatePending {
 		t.Fatalf("eth0 second sample after reconnect should clear wanRatePending")
 	}

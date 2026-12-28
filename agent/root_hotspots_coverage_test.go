@@ -2463,8 +2463,8 @@ fi
 	if !ts.Online || ts.Version != "1.78.0" || ts.DirectPeers != 1 || ts.RelayPeers != 1 {
 		t.Fatalf("readTailscaleLive: %+v", ts)
 	}
-	if dev := detectWanL3Device(); dev != "pppoe-wan" {
-		t.Fatalf("detectWanL3Device: %q", dev)
+	if dev := currentWanDevice(); dev != "pppoe-wan" {
+		t.Fatalf("currentWanDevice: %q", dev)
 	}
 	sqm := readSQMConfig()
 	if sqm.Iface != "pppoe-wan" || !sqm.Enabled || sqm.DownKbps != 500000 {
@@ -2576,7 +2576,7 @@ fi
 		t.Fatal("rounding/max helpers mismatch")
 	}
 	_, _ = readConntrackStats()
-	_, _ = readWanIPv4()
+	_, _ = a.cachedWANAddress()
 	_ = a.readSystem(10)
 
 	// --- telemetry.go ---

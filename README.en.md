@@ -1,5 +1,12 @@
 # HomeLab OS
 
+<a href="https://trendshift.io/repositories/431583" target="_blank" rel="noopener noreferrer">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://trendshift.io/api/badge/trendshift/repositories/431583/daily?language=Go&amp;theme=dark" />
+    <img src="https://trendshift.io/api/badge/trendshift/repositories/431583/daily?language=Go" alt="imetn/homelab-os | Trendshift" width="250" height="55" />
+  </picture>
+</a>
+
 A self-hosted console for a home gateway running OpenWrt. See what every device is doing, control it, and change the network without locking yourself out. One Go program and one web page, no external database, no cloud account.
 
 [中文](README.md) | English
@@ -51,9 +58,9 @@ Rates, traffic, limits and proxying happen on the gateway and don't involve the 
 
 | | |
 | --- | --- |
-| Architecture | x86-64 only. The chassis pictures show the gateway above |
+| Architecture | x86-64, or arm64 such as a Raspberry Pi 4B (only installed in emulation, [read this first](docs/INSTALL.en.md#arm64-gateways)). The chassis pictures show the gateway above |
 | System | OpenWrt with fw4 (nftables) and cgroup v2, and `curl` installed |
-| Network | WAN is PPPoE on `eth0` (`pppoe-wan`), LAN is `br-lan` |
+| Network | WAN telemetry uses netifd’s `wan` interface (PPPoE, DHCP or static IPv4), LAN is `br-lan` |
 | Time zone | Daily totals and schedules use UTC+8 |
 | HTTPS | The included Caddy setup needs a domain on Cloudflare |
 | Optional | Docker, Mihomo (Nikki), Home Assistant, a Xiaomi AP with SSH unlocked or TP-Link Deco |

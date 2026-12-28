@@ -635,7 +635,7 @@ function N150InteractiveChassis({ view, rpm, manual = false, onCamera, select, .
               y={jackY - 4}
               spread={(index - 2.5) * 10}
               plugged={up}
-              isWan={id === "ETH0"}
+              isWan={port?.role === "WAN1"}
               rxMbps={up && port?.ratesValid ? port.rxMbps : undefined}
               txMbps={up && port?.ratesValid ? port.txMbps : undefined}
             />
@@ -685,7 +685,7 @@ export function N150Chassis(props: ChassisProps) {
                     y={jackY - 4}
                     spread={(index - 2.5) * 10}
                     plugged={up}
-                    isWan={id === "ETH0"}
+                    isWan={port?.role === "WAN1"}
                     rxMbps={up && port?.ratesValid ? port.rxMbps : undefined}
                     txMbps={up && port?.ratesValid ? port.txMbps : undefined}
                     staticProject={staticProject}

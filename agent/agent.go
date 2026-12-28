@@ -129,6 +129,7 @@ type agentRateState struct {
 	prevPortSamples map[string]prevPortState
 	wanRates        []RateSample
 	wanRatePending  bool
+	wanPort         string
 	wanHours        []WANHour
 	wanAddress      atomic.Pointer[wanAddressSummary]
 	wanLatencyMs    float64
@@ -166,6 +167,8 @@ type agentTelemetryCaches struct {
 	cachedClients  []ClientTelemetry
 	cachedSystem   SystemTelemetry
 	cachedPorts    []PortTelemetry
+	cachedWAN      gw.WANStatus
+	wanPortMissing bool
 	cachedDisks    []DiskTelemetry
 	cachedDocker   []DockerTelemetry
 	tailscale      TailscaleTelemetry
@@ -327,6 +330,7 @@ func (a *Agent) initRuntime(cfg Config) {
 		a.sub.bluetooth.haDir = a.siteConfig().HAStorageDir()
 	}
 	a.life.ctx, a.life.cancel = context.WithCancel(context.Background())
+	a.refreshWANStatus()
 	(opsBridge{a}).startAuditWorker()
 	a.sub.auth.onAuthMissing = func(path string) {
 		a.recordAudit("security", "warn", "鉴权配置文件缺失，管理功能已锁定", map[string]string{
@@ -369,6 +373,7 @@ func (a *Agent) startBackgroundWorkers() {
 		a.startWorker(func() { (opsBridge{a}).listenForRestores(guardian.RestoreSocket) })
 		a.startWorker(func() { a.sub.policy6.runReconciler(a.life.ctx) })
 	}
+	a.startWorker(a.wanStatusWorker)
 	a.startWorker(a.portSampler)
 	a.startWorker(a.backgroundProber)
 	if _, ok := a.siteConfig().DecoAP(); ok {

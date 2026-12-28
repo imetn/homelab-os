@@ -187,6 +187,7 @@ export interface LiveTelemetryPayload {
     hardwareIo?: HardwareIOTelemetry;
     load1?: number;
     wanIp?: string;
+    wanProto?: string;
     wanAddress?: NetworkSnapshot["router"]["wanAddress"];
     wanIsp?: string;
     wanAsn?: string;
@@ -205,6 +206,7 @@ export interface LiveTelemetryPayload {
     txMbps: number;
     crcErrors: number;
     ratesValid?: boolean;
+    wan?: boolean;
   }>;
   disks: Array<{
     id?: string;
@@ -378,13 +380,14 @@ export function inferGatewayIp(reported?: string, subnet?: string): string | und
 export function defaultPortMeta(
   id: string,
   peerName?: string,
-  wanOnline?: boolean
+  wanOnline?: boolean,
+  isWan = false
 ): Pick<EthernetPort, "role" | "label" | "connectedTo" | "zone" | "vlanLabel" | "cableNote"> {
-  if (id.toLowerCase() === "eth0") {
+  if (isWan) {
     return {
       role: "WAN1",
-      label: "ETH0 / WAN",
-      connectedTo: wanOnline ? tr("上联 WAN (PPPoE)") : undefined,
+      label: `${id.toUpperCase()} / WAN`,
+      connectedTo: wanOnline ? tr("上联 WAN") : undefined,
       zone: "external",
       vlanLabel: "WAN",
       cableNote: undefined,
@@ -466,9 +469,9 @@ export function createLiveBaseSnapshot(): NetworkSnapshot {
       wan1UpMbps: undefined,
       wan1LatencyMs: undefined,
       wan2LatencyMs: undefined,
-      ispName: "WAN (PPPoE)",
+      ispName: "WAN",
       ispPeakMbps: 1000,
-      publicState: tr("WAN 未拨号"),
+      publicState: tr("WAN 未连接"),
     },
     apNodes: [],
     mihomo: {
