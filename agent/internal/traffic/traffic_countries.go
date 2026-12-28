@@ -86,7 +86,6 @@ func (s *CountryStats) merge(other CountryStats) {
 }
 
 const (
-	localCountries      = "/etc/nikki/run/Country.mmdb"
 	countryCacheSize    = 4096
 	countryLookupBudget = 256
 )
@@ -380,22 +379,43 @@ func readCountryDB(path string) *countryResolver {
 	}}
 }
 
+// countryDBPaths lists the country databases in order of preference: the one named
+// in site.json, then the ones that the Nikki and OpenClash packages keep.
+func (tc *Collector) countryDBPaths() []string {
+	paths := []string{"/etc/nikki/run/Country.mmdb", "/etc/openclash/Country.mmdb"}
+	if own := strings.TrimSpace(tc.siteConfig().CountryDB); own != "" {
+		paths = append([]string{own}, paths...)
+	}
+	return paths
+}
+
+// refreshCountryDB loads the first usable database and returns the file in use.
+// An unchanged file is not read again and a damaged one falls through to the next.
+func (tc *Collector) refreshCountryDB(paths []string, last os.FileInfo) os.FileInfo {
+	for _, path := range paths {
+		st, err := os.Stat(path)
+		if err != nil {
+			continue
+		}
+		if last != nil && os.SameFile(st, last) && st.ModTime().Equal(last.ModTime()) && st.Size() == last.Size() {
+			return last
+		}
+		if resolver := readCountryDB(path); resolver != nil {
+			tc.countries.Store(resolver)
+			return st
+		}
+	}
+	return last
+}
+
 // Loading and retrying happen outside the telemetry, query and archive locks.
 // A missing or malformed file must never stop normal traffic collection.
 func (tc *Collector) WatchCountryDB(ctx context.Context) {
 	var last os.FileInfo
 	for {
 		wait := 5 * time.Minute
-		if st, err := os.Stat(localCountries); err == nil {
-			if last == nil || !os.SameFile(st, last) || !st.ModTime().Equal(last.ModTime()) || st.Size() != last.Size() {
-				if resolver := readCountryDB(localCountries); resolver != nil {
-					tc.countries.Store(resolver)
-					last = st
-				}
-			}
-			if last != nil {
-				wait = time.Hour
-			}
+		if last = tc.refreshCountryDB(tc.countryDBPaths(), last); last != nil {
+			wait = time.Hour
 		}
 		select {
 		case <-ctx.Done():

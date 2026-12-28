@@ -84,6 +84,7 @@ When `driveRoots` is omitted, Drive defaults to an empty root list (fail-closed)
 | `probeTargets.pingHosts` | `string[]` | Public IP addresses pinged to tell whether the line is up, the first one also gives the WAN latency. Names and LAN addresses are ignored; `1.1.1.1` and `8.8.8.8` are asked when these stay silent (shorthand array form `["198.51.100.53"]` is also accepted). |
 | `probeTargets.proxyGroups` | `string[]` | Mihomo groups whose current exit is shown in the latency panel (default `["GLOBAL"]`). |
 | `speedNodeLabel` | `string` | Display label for WAN speedtest node (default `"外网测速节点"`). |
+| `countryDb` | `string` | Absolute path of a local MaxMind-format country database (`.mmdb`, at most 24 MB) for the traffic regions. Without it, or when it cannot be read, the agent uses the copy kept by Nikki, then the one kept by OpenClash. OpenClash's default "lite" file only knows addresses in China, so everything else stays unlocated: pick a full database there or name one here. Nothing is downloaded. |
 
 ### 8. Speed Test & Proxy View (`speedTest`, `proxyView`)
 

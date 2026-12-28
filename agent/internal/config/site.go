@@ -79,6 +79,7 @@ type SiteConfig struct {
 	HAStorage        string                 `json:"haStorageDir,omitempty"`
 	ProbeTargets     ProbeTargets           `json:"probeTargets,omitempty"`
 	SpeedNodeLabel   string                 `json:"speedNodeLabel,omitempty"`
+	CountryDB        string                 `json:"countryDb,omitempty"`
 
 	// EscapeInterface is an out-of-band management port that device restrictions never cover.
 	EscapeInterface string                   `json:"escapeInterface,omitempty"`
