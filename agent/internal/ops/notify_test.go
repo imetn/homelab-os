@@ -197,19 +197,17 @@ func TestGuardianRollbackDatagramFixture(t *testing.T) {
 	}()
 	defer func() { cancel(); <-done }()
 
+	// The file can appear before the socket accepts a connection, so retry the dial.
+	var conn *net.UnixConn
 	deadline := time.Now().Add(2 * time.Second)
 	for {
-		if _, err := os.Stat(path); err == nil {
+		if conn, err = net.DialUnix("unixgram", nil, &net.UnixAddr{Name: path, Net: "unixgram"}); err == nil {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatal("socket missing")
+			t.Fatal(err)
 		}
 		time.Sleep(time.Millisecond)
-	}
-	conn, err := net.DialUnix("unixgram", nil, &net.UnixAddr{Name: path, Net: "unixgram"})
-	if err != nil {
-		t.Fatal(err)
 	}
 	defer conn.Close()
 	for _, msg := range []string{"invalid", strings.Repeat("g", 32), strings.Repeat("a", 32)} {
