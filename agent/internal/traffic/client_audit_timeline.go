@@ -37,7 +37,7 @@ func (tc *Collector) ClientTimeline(ctx context.Context,
 	_, matchKeys := buildDeviceMatchKeys(ip, mac, ipToMac, macToIPv4)
 	q := strings.ToLower(strings.TrimSpace(queryFilter))
 	now := time.Now()
-	if windowStr == "24h" || windowStr == "6h" || windowStr == "1h" {
+	if windowStr == "6h" || windowStr == "1h" {
 		return tc.clientTimelineMinutes(ctx, windowStr, q, matchKeys, now, fromUnix, toUnix)
 	}
 	return tc.clientTimelineHours(ctx, windowStr, q, matchKeys, now, fromUnix, toUnix)
@@ -88,8 +88,8 @@ func (tc *Collector) clientTimelineMinutes(ctx context.Context, windowStr, q str
 			return nil, false, ErrHistoryBudget
 		}
 		slots = append(slots, slot)
-		if len(slots) > 180 {
-			return slots[:180], true, nil
+		if len(slots) > 360 {
+			return slots[:360], true, nil
 		}
 	}
 	return slots, false, ctx.Err()
@@ -132,7 +132,7 @@ func buildMinuteTimelineSlot(bk *TrafficMinuteBucket, matchKeys map[string]bool,
 	if (q != "" && len(domMap) == 0) || (downB+upB == 0 && len(domMap) == 0) {
 		return ClientTimelineSlot{}, false
 	}
-	doms := sortTopHourlyDomains(domMap, 10)
+	doms := sortTopHourlyDomains(domMap, 30)
 	return ClientTimelineSlot{
 		Ts:               bk.MinuteUnix,
 		Label:            time.Unix(bk.MinuteUnix, 0).In(cstZone).Format("01-02 15:04"),
@@ -149,7 +149,9 @@ func buildMinuteTimelineSlot(bk *TrafficMinuteBucket, matchKeys map[string]bool,
 
 func (tc *Collector) clientTimelineHours(ctx context.Context, windowStr, q string, matchKeys map[string]bool, now time.Time, fromUnix, toUnix int64) ([]ClientTimelineSlot, bool, error) {
 	days := 7
-	if windowStr == "30d" {
+	if windowStr == "24h" {
+		days = 1
+	} else if windowStr == "30d" {
 		days = 30
 	} else if windowStr == "90d" {
 		days = 90
@@ -157,6 +159,31 @@ func (tc *Collector) clientTimelineHours(ctx context.Context, windowStr, q strin
 	curHourUnix := now.Truncate(time.Hour).Unix()
 	startUnix := now.Add(-time.Duration(days) * 24 * time.Hour).Truncate(time.Hour).Unix()
 	hasRange := fromUnix > 0 && toUnix > fromUnix
+	var headPartialSlot *ClientTimelineSlot
+	if windowStr == "24h" && !hasRange {
+		// Exact 24h window: full hours in [firstFullHour, curHourUnix) + live current hour
+		// + leading partial hour [exactStart, firstFullHour) from minute buckets.
+		exactStart := now.Add(-24 * time.Hour).Truncate(time.Minute).Unix()
+		firstFullHour := ((exactStart + 3599) / 3600) * 3600
+		startUnix = firstFullHour
+		if exactStart < firstFullHour {
+			tc.Mu.RLock()
+			headBks := make([]*TrafficMinuteBucket, 0, 60)
+			for mUnix, bk := range tc.Sealed {
+				if mUnix >= exactStart && mUnix < firstFullHour {
+					headBks = append(headBks, bk)
+				}
+			}
+			tc.Mu.RUnlock()
+			if len(headBks) > 0 {
+				headHourUnix := (exactStart / 3600) * 3600
+				hr := buildHourlyRollup(headHourUnix, headBks)
+				if slot, ok := buildHourTimelineSlot(hr, matchKeys, q); ok {
+					headPartialSlot = &slot
+				}
+			}
+		}
+	}
 
 	hours, hotSince, _ := tc.snapshotHotHours(startUnix, curHourUnix, hasRange, fromUnix, toUnix)
 	endUnix := curHourUnix + 3600
@@ -167,6 +194,15 @@ func (tc *Collector) clientTimelineHours(ctx context.Context, windowStr, q strin
 
 	remaining := historyLabelBudget
 	slots := make([]ClientTimelineSlot, 0, 120)
+	if headPartialSlot != nil {
+		for _, d := range headPartialSlot.Domains {
+			remaining -= d.labelBytes()
+		}
+		if remaining < 0 {
+			return nil, false, ErrHistoryBudget
+		}
+		slots = append(slots, *headPartialSlot)
+	}
 	var lastDay string
 	for hr, err := range tc.ArchivedHours(ctx, hours, startUnix, endUnix, hotSince) {
 		if err != nil {
@@ -231,7 +267,7 @@ func buildHourTimelineSlot(hr *HourlyTrafficRollup, matchKeys map[string]bool, q
 	if (q != "" && len(domMap) == 0) || (downB+upB == 0 && len(domMap) == 0) {
 		return ClientTimelineSlot{}, false
 	}
-	doms := sortTopHourlyDomains(domMap, 12)
+	doms := sortTopHourlyDomains(domMap, 30)
 	return ClientTimelineSlot{
 		Ts:               hr.HourUnix,
 		Label:            time.Unix(hr.HourUnix, 0).In(cstZone).Format("01-02 15:00"),
