@@ -50,24 +50,27 @@ export function fmtDiskRate(mbs: number | undefined | null): string {
 
 export function fmtMbps(v: number | undefined | null): string {
   if (!isValidNum(v) || v < 0) return DASH;
-  if (v === 0) return "0 Kbps";
+  if (v === 0) return "0 bps";
   if (v >= 1000) return `${(v / 1000).toFixed(2)} Gbps`;
   if (v >= 100) return `${v.toFixed(0)} Mbps`;
   if (v >= 10) return `${v.toFixed(1)} Mbps`;
   if (v >= 1) return `${v.toFixed(2)} Mbps`;
   const kbps = v * 1000;
   if (kbps >= 10) return `${kbps.toFixed(0)} Kbps`;
-  return `${kbps.toFixed(1)} Kbps`;
+  if (kbps >= 1) return `${kbps.toFixed(1)} Kbps`;
+  return `${Math.round(kbps * 1000)} bps`;
 }
 
 export function fmtCompactRate(v: number | undefined | null): string {
   if (!isValidNum(v) || v < 0) return DASH;
-  if (v === 0) return "0";
-  if (v >= 1000) return `${(v / 1000).toFixed(1)}G`;
-  if (v >= 100) return `${v.toFixed(0)}M`;
-  if (v >= 1) return `${v.toFixed(1)}M`;
+  if (v === 0) return "0 bps";
+  if (v >= 1000) return `${(v / 1000).toFixed(2)} Gbps`;
+  if (v >= 100) return `${v.toFixed(0)} Mbps`;
+  if (v >= 1) return `${v.toFixed(1)} Mbps`;
   const kbps = v * 1000;
-  return kbps >= 1 ? `${kbps.toFixed(0)}K` : "<1K";
+  if (kbps >= 1) return `${kbps.toFixed(0)} Kbps`;
+  const bps = Math.round(kbps * 1000);
+  return bps > 0 ? `${bps} bps` : "0 bps";
 }
 
 export function fmtBpsRate(
@@ -76,11 +79,11 @@ export function fmtBpsRate(
 ): string {
   if (!isValidNum(bytesPerSec) || bytesPerSec <= 0) return fallback;
   const bps = bytesPerSec * 8;
-  if (bps >= 1e9) return `${(bps / 1e9).toFixed(2)}G`;
-  if (bps >= 1e8) return `${Math.round(bps / 1e6)}M`;
-  if (bps >= 1e6) return `${(bps / 1e6).toFixed(1)}M`;
-  if (bps >= 1e3) return `${Math.round(bps / 1e3)}K`;
-  return `${Math.round(bps)}b`;
+  if (bps >= 1e9) return `${(bps / 1e9).toFixed(2)} Gbps`;
+  if (bps >= 1e8) return `${Math.round(bps / 1e6)} Mbps`;
+  if (bps >= 1e6) return `${(bps / 1e6).toFixed(1)} Mbps`;
+  if (bps >= 1e3) return `${Math.round(bps / 1e3)} Kbps`;
+  return `${Math.round(bps)} bps`;
 }
 
 export function fmtGb(v: number | undefined | null): string {

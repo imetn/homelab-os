@@ -84,6 +84,7 @@ const MODULE_TABS: Record<V5Module, TopTabItem[]> = {
   overview: [{ id: "dashboard", label: tr("网络概览") }],
   topology: [
     { id: "flow", label: tr("拓扑图") },
+    { id: "compute", label: tr("虚拟化拓扑") },
     { id: "floorplan", label: tr("户型图") },
   ],
   clients: [

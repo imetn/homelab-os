@@ -150,6 +150,7 @@ export interface LiveTelemetryPayload {
   timestamp: number;
   activeApps?: ActiveAppsSummary;
   wanRates?: NetworkSnapshot["wanRates"];
+  wanLineRates?: NetworkSnapshot["wanLineRates"];
   traffic24h?: NetworkSnapshot["traffic24h"];
   wanHours?: Parameters<typeof observedHours>[1];
   apNodes?: Array<{
@@ -187,6 +188,18 @@ export interface LiveTelemetryPayload {
     load1?: number;
     wanIp?: string;
     wanProto?: string;
+    wanLines?: Array<{
+      iface: string;
+      label: string;
+      device: string;
+      l3Device?: string;
+      ip: string;
+      isp?: string;
+      carrierId?: string;
+      online: boolean;
+      rxMbps: number;
+      txMbps: number;
+    }>;
     wanAddress?: NetworkSnapshot["router"]["wanAddress"];
     wanIsp?: string;
     wanAsn?: string;
@@ -198,7 +211,7 @@ export interface LiveTelemetryPayload {
   };
   ports: Array<{
     id: string;
-    status: "up-2.5g" | "up-1g" | "down";
+    status: "up-10g" | "up-2.5g" | "up-1g" | "down";
     speedMbps: number;
     duplex: string;
     rxMbps: number;
@@ -237,6 +250,7 @@ export interface LiveTelemetryPayload {
     band?: string;
     ssid?: string;
     uplinkNode?: string;
+    switchPort?: string;
     apNodeId?: string;
     signalDbm?: number;
     snr?: number;
@@ -328,6 +342,7 @@ export interface LiveTelemetryPayload {
     }>;
   };
   tailscale?: {
+    provider?: string;
     online: boolean;
     ip?: string;
     subnet?: string;
@@ -337,6 +352,38 @@ export interface LiveTelemetryPayload {
     relayPeers?: number;
     rxMbps?: number;
     txMbps?: number;
+    nodes?: Array<{
+      id: string;
+      name: string;
+      ip: string;
+      isp?: string;
+      carrierId?: string;
+      online: boolean;
+      lastSeen?: string;
+      user?: string;
+    }>;
+  };
+  pve?: {
+    online: boolean;
+    node: string;
+    cpuPct: number;
+    cpuCores: number;
+    memUsedGb: number;
+    memTotalGb: number;
+    uptimeSec: number;
+    powerW?: number;
+    guests?: Array<{
+      vmid: number;
+      type: "qemu" | "lxc";
+      name: string;
+      status: string;
+      ip?: string;
+      cpuPct: number;
+      cpus: number;
+      memUsedGb: number;
+      memMaxGb: number;
+      uptimeSec: number;
+    }>;
   };
   services?: Array<{
     id: string;
@@ -451,8 +498,8 @@ export function createLiveBaseSnapshot(): NetworkSnapshot {
     wanOnline: false,
     scenario: "normal",
     router: {
-      model: "BKHD H31XF-N150",
-      cpuModel: "Intel N150 (4C / 4T)",
+      model: "OpenWrt Gateway",
+      cpuModel: "x86_64",
       osVersion: "OpenWrt",
       kernelVersion: "",
       gatewayIp: inferGatewayIp(),
@@ -469,7 +516,8 @@ export function createLiveBaseSnapshot(): NetworkSnapshot {
       wan1LatencyMs: undefined,
       wan2LatencyMs: undefined,
       ispName: "WAN",
-      ispPeakMbps: 1000,
+      ispPeakMbps: 0,
+      ispPeakUpMbps: 0,
       publicState: tr("WAN 未连接"),
     },
     apNodes: [],

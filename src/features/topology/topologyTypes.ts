@@ -40,7 +40,7 @@ export interface TopoNode {
   subtitle?: string;
   badge?: string;
   badgeColor?: string;
-  badgeIcon?: "personal" | "media" | "iot" | "wired" | "wifi";
+  badgeIcon?: "personal" | "media" | "iot" | "wired" | "wifi" | "switch";
   kind: "isp" | "gateway" | "ap" | "mesh" | "ssid" | DeviceKind;
   carrierId?: string;
   rxMbps?: number;
@@ -85,6 +85,7 @@ export interface BuildGraphInput {
   collapsed: Record<string, boolean>;
   narrow: boolean;
   orientation: "horizontal" | "vertical";
+  maskWanIp?: boolean;
 }
 
 const PERSONAL_KINDS = new Set<DeviceKind>([
@@ -94,6 +95,10 @@ const PERSONAL_KINDS = new Set<DeviceKind>([
   "watch",
   "iphone",
   "pc-tower",
+  "nas",
+  "server",
+  "network-switch",
+  "printer",
   "laptop",
   "ethernet-adapter",
   "phone",
@@ -152,6 +157,7 @@ export function classifyDeviceCategory(c: Pick<ClientDevice, "kind" | "alias" | 
 }
 
 export function formatClientLinkTag(c: ClientDevice): string {
+  if (c.switchPort) return c.switchPort;
   if (c.band === "wired" || c.uplinkNodeId === "router") return tr("有线 ETH");
   if (c.ssid) {
     const bandSuffix = c.band === "5g" ? "5G" : c.band === "2.4g" ? "2.4G" : c.band === "iot" ? "IoT" : "";
@@ -218,7 +224,7 @@ export function filterTopologyClients(
       if (opts.onlyActiveRate) {
         const rateSum =
           (typeof c.rxMbps === "number" ? c.rxMbps : 0) + (typeof c.txMbps === "number" ? c.txMbps : 0);
-        if (rateSum < 0.02) return false;
+        if (rateSum < 0.000001) return false;
       }
       if (opts.uplinkFilter && opts.uplinkFilter !== "all" && c.uplinkNodeId !== opts.uplinkFilter) return false;
       if (opts.bandFilter !== "all" && c.band !== opts.bandFilter) return false;

@@ -46,12 +46,18 @@ function TopologyNodeGlyph({
         style={{ borderColor: `color-mix(in srgb, ${col} 27%, transparent)` }}
       >
         <div className="flex min-w-0 items-center gap-1 md:gap-1.5">
-          <span
-            className="flex h-5 w-5 md:h-6 md:w-6 shrink-0 items-center justify-center rounded-full text-white"
-            style={{ backgroundColor: col }}
-          >
-            {renderIcon()}
-          </span>
+          {badgeIcon === "switch" ? (
+            <span className="flex h-5 w-6 md:h-6 md:w-7 shrink-0 items-center justify-center">
+              <UnifiedHardwareGlyph kind="network-switch" size="xs" />
+            </span>
+          ) : (
+            <span
+              className="flex h-5 w-5 md:h-6 md:w-6 shrink-0 items-center justify-center rounded-full text-white"
+              style={{ backgroundColor: col }}
+            >
+              {renderIcon()}
+            </span>
+          )}
           <span className="truncate whitespace-nowrap text-[length:var(--u5-fs-xs)] font-semibold text-[var(--u5-ink)]">{badge}</span>
         </div>
         {typeof count === "number" && (

@@ -1,6 +1,7 @@
 import { tr } from "../i18n/index.ts";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useCompactLayout } from "../hooks/useCompactLayout";
+import { useMaskWanIp } from "../lib/privacy";
 import { fitTree } from "./observe/topologyLayout";
 import { spotlightPath } from "./observe/spotlight";
 import type { NetworkSnapshot } from "../types/network";
@@ -181,6 +182,7 @@ export function FlowTree({
     };
   }, [positionPinch]);
 
+  const [maskWanIp] = useMaskWanIp();
   const forceExpandSsids = Boolean(query.trim()) || bandFilter !== "all" || uplinkFilter !== "all" || onlyActiveRate || (showOffline && !showOnline);
   const collapsed = useMemo<Record<string, boolean>>(() => (forceExpandSsids ? {} : savedGroups), [forceExpandSsids, savedGroups]);
 
@@ -192,8 +194,8 @@ export function FlowTree({
   const { livingGroups, wiredDirect, bedroomClients } = useMemo(() => groupTopologyClients(onlineClients, groupBy), [onlineClients, groupBy]);
 
   const { nodes, edges, canvasW: rawCanvasW, canvasH, right } = useMemo(
-    () => buildTopologyGraph({ snap, groupBy, livingGroups, wiredDirect, bedroomClients, onlineCount: onlineClients.length, collapsed, narrow, orientation }),
-    [snap, groupBy, livingGroups, wiredDirect, bedroomClients, onlineClients.length, collapsed, narrow, orientation],
+    () => buildTopologyGraph({ snap, groupBy, livingGroups, wiredDirect, bedroomClients, onlineCount: onlineClients.length, collapsed, narrow, orientation, maskWanIp }),
+    [snap, groupBy, livingGroups, wiredDirect, bedroomClients, onlineClients.length, collapsed, narrow, orientation, maskWanIp],
   );
   const canvasW = orientation === "horizontal" && !narrow ? Math.min(1220, right + 135) : rawCanvasW;
   const nodesRef = useRef(nodes);

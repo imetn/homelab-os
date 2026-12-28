@@ -31,6 +31,10 @@ export type DeviceKind =
   | "homepod"
   | "router-ap"
   | "mesh-ap"
+  | "network-switch"
+  | "nas"
+  | "server"
+  | "printer"
   | "pc-tower"
   | "laptop"
   | "ethernet-adapter"
@@ -53,6 +57,7 @@ export type DeviceKind =
   | "curtain"
   | "kettle"
   | "water-purifier"
+  | "water-dispenser"
   | "range-hood"
   | "clothes-airer"
   | "towel-warmer"
@@ -77,7 +82,8 @@ export type DeviceKind =
   | "appliance"
   | "smart-hub"
   | "console"
-  | "iot";
+  | "iot"
+  | "unknown";
 
 export type ConnectionType = "wired-2.5g" | "wired-1g" | "wifi-7" | "wifi-6" | "tailscale" | "iot";
 
@@ -106,6 +112,7 @@ export interface ClientDevice {
   connection?: ConnectionType;
   uplinkLabel?: string;
   uplinkNodeId?: string;
+  switchPort?: string;
   signalDbm?: number;
   linkSpeedMbps?: number;
   online: boolean;
@@ -202,12 +209,12 @@ export interface HardwareIOTelemetry {
 export interface EthernetPort {
   ratesValid?: boolean;
   id: string;
-  role: "WAN1" | "WAN2" | "LAN" | "MGMT";
+  role: string;
   label: string;
   connectedTo?: string;
   zone: SecurityZoneId;
   vlanLabel: string;
-  status: "up-2.5g" | "up-1g" | "down" | "standby";
+  status: "up-10g" | "up-2.5g" | "up-1g" | "down" | "standby";
   speedMbps: number;
   duplex: "Full" | "Half" | "--";
   rxMbps?: number;
@@ -431,6 +438,7 @@ export interface NetworkSnapshot {
   activeApps?: ActiveAppsSummary;
   sampledAt: number;
   wanRates: RateSample[];
+  wanLineRates?: Record<string, RateSample[]>;
   traffic24h?: { total: number; proxy: number };
   wanUptime: number | null;
   wanOnline: boolean;
@@ -457,6 +465,18 @@ export interface NetworkSnapshot {
     powerWatts?: number;
     wanActive: "WAN1" | "WAN2";
     wanIp?: string;
+    wanLines?: Array<{
+      iface: string;
+      label: string;
+      device: string;
+      l3Device?: string;
+      ip: string;
+      isp?: string;
+      carrierId?: string;
+      online: boolean;
+      rxMbps: number;
+      txMbps: number;
+    }>;
     wanAddress?: {
       ipv6Prefix?: string;
       since: number;
@@ -475,9 +495,22 @@ export interface NetworkSnapshot {
     ispAsn?: string;
     ispCarrierId?: "telecom" | "unicom" | "mobile" | "other";
     ispPeakMbps: number;
+    ispPeakUpMbps?: number;
     publicState: string;
   };
   apNodes: ApRadioNode[];
+  switchNodes?: Array<{
+    id: string;
+    name: string;
+    model?: string;
+    location?: string;
+    ip?: string;
+    mac?: string;
+    uplinkNode?: string;
+    uplinkPort?: string;
+    clientsCount: number;
+    online: boolean;
+  }>;
   mihomo: {
     rates: RateSample[];
     proxyRates: RateSample[];
@@ -539,7 +572,9 @@ export interface NetworkSnapshot {
     recentEvents: BlockedAdEvent[];
   };
   tailscale: {
+    provider?: string;
     online: boolean;
+    ip?: string;
     version: string;
     subnet: string;
     peersOnline?: number;
@@ -547,6 +582,38 @@ export interface NetworkSnapshot {
     relayPeers?: number;
     rxMbps?: number;
     txMbps?: number;
+    nodes?: Array<{
+      id: string;
+      name: string;
+      ip: string;
+      isp?: string;
+      carrierId?: string;
+      online: boolean;
+      lastSeen?: string;
+      user?: string;
+    }>;
+  };
+  pve?: {
+    online: boolean;
+    node: string;
+    cpuPct: number;
+    cpuCores: number;
+    memUsedGb: number;
+    memTotalGb: number;
+    uptimeSec: number;
+    powerW?: number;
+    guests: Array<{
+      vmid: number;
+      type: "qemu" | "lxc";
+      name: string;
+      status: string;
+      ip?: string;
+      cpuPct: number;
+      cpus: number;
+      memUsedGb: number;
+      memMaxGb: number;
+      uptimeSec: number;
+    }>;
   };
   storage: StorageDrive[];
   docker: DockerContainer[];
