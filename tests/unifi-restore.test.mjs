@@ -534,6 +534,31 @@ test("network directions use Upload Blue and Download Green in both themes witho
   assert.doesNotMatch(read("src/components/v5/ProxyV5.tsx"), /--rate-down\)\]">\s*(实时 )?\{fmtCompactRate\(snap\.mihomo\.proxyRateMbps/);
 });
 
+test("fast LAN uploads stay within the 180 samples a history record may hold", async () => {
+  const { createRateSampler } = await vite.ssrLoadModule("/src/features/speed/speedCurve.ts");
+  const chunk = 2 * 1024 * 1024;
+  const upload = (mbps, seconds = 3) => {
+    const take = createRateSampler(1000);
+    const step = (chunk * 8) / 1000 / mbps;
+    const points = [];
+    for (let now = 1000 + step; now <= 1000 + seconds * 1000; now += step) {
+      const point = take(now, chunk);
+      if (point) points.push(point);
+    }
+    return points;
+  };
+  for (const mbps of [940, 2700, 9400]) {
+    const points = upload(mbps);
+    assert.ok(points.length > 10 && points.length <= 30, `${mbps}: ${points.length}`);
+    assert.ok(points.every((p, i) => i === 0 || p.ms > points[i - 1].ms));
+    assert.ok(points.every((p) => Math.abs(p.mbps - mbps) < mbps * 0.01), "merging keeps the measured rate");
+  }
+  assert.equal(upload(50).length, 8, "a slow link still records every chunk");
+
+  const runner = read("src/features/speed/useSpeedTestRunner.ts");
+  assert.match(runner, /const saved = await addSpeedHistory\(\{[\s\S]*?if \(!saved\.ok\) setRunState/, "a run that was not saved says so");
+});
+
 test("hardware rows omit peer address suffixes, keep link metadata and bind rate arrows to values", async () => {
   const { HardwareRadioV5 } = await component("v5/HardwareRadioV5");
   const snap = createLiveBaseSnapshot();

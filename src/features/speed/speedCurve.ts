@@ -1,5 +1,23 @@
 import type { SpeedSample } from "../../engine/liveAdapter";
 
+/**
+ * 把每块传完的字节合并成至少相隔 minStepMs 的取样。
+ * 后端每条测速记录最多收 180 个取样，按块记录时，链路越快越容易超出，整条记录会被拒绝。
+ */
+export function createRateSampler(startedAt: number, minStepMs = 100) {
+  let lastAt = startedAt;
+  let bytes = 0;
+  return (now: number, delta: number): SpeedSample | null => {
+    bytes += delta;
+    const elapsed = now - lastAt;
+    if (elapsed < minStepMs) return null;
+    const sample = { ms: Math.round(now - startedAt), mbps: +((bytes * 8) / 1000 / elapsed).toFixed(1) };
+    lastAt = now;
+    bytes = 0;
+    return sample;
+  };
+}
+
 export interface CurvePoint {
   t: number;
   v: number;

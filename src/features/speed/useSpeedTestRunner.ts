@@ -9,7 +9,7 @@ import {
   type SpeedSample,
 } from "../../engine/liveAdapter";
 import { buildProxyNodeTree } from "./SpeedNodeSelector";
-import { rollingAverageMbps } from "./speedCurve";
+import { createRateSampler, rollingAverageMbps } from "./speedCurve";
 
 export type SpeedMode = "wan" | "lan" | "proxy";
 export type TestStage = "idle" | "ping" | "down" | "up" | "done";
@@ -331,10 +331,10 @@ async function executeLanSpeedTest(
     let ulLastError: string | null = null;
     const payload = new Uint8Array(2 * 1024 * 1024);
     const ulPoints: SpeedSample[] = [];
+    const takeUploadSample = createRateSampler(ulStart);
     while (!ctrl.signal.aborted && performance.now() - ulStart < UL_BUDGET_MS) {
       const remainingMs = UL_BUDGET_MS - (performance.now() - ulStart);
       const reqTimeoutMs = Math.max(2_000, Math.min(15_000, Math.ceil(remainingMs) + 2_000));
-      const cStart = performance.now();
       try {
         const res = await httpRaw(`/api/v1/lan-speed/up?t=${Date.now()}`, {
           method: "POST",
@@ -348,11 +348,11 @@ async function executeLanSpeedTest(
         }
         ulOkCount += 1;
         ulBytes += payload.byteLength;
-        const mbps = +((payload.byteLength * 8) / 1000 / Math.max(1, performance.now() - cStart)).toFixed(1);
-        const sampleMs = Math.max((ulPoints[ulPoints.length - 1]?.ms ?? 0) + 1, Math.round(performance.now() - ulStart));
-        ulPoints.push({ ms: sampleMs, mbps });
+        const sample = takeUploadSample(performance.now(), payload.byteLength);
+        if (!sample) continue;
+        ulPoints.push(sample);
         const upSamples = [...ulPoints];
-        setLive((prev) => ({ ...prev, up: rollingAverageMbps(upSamples) ?? mbps, upSamples }));
+        setLive((prev) => ({ ...prev, up: rollingAverageMbps(upSamples) ?? sample.mbps, upSamples }));
       } catch (err) {
         if (ctrl.signal.aborted) return;
         ulLastError = err instanceof Error ? err.message : tr("内网上传测速失败");
@@ -388,7 +388,7 @@ async function executeLanSpeedTest(
 
     setLive((prev) => ({ ...prev, down: finalDown, up: finalUp }));
     setRunState((prev) => ({ ...prev, stage: "done", phaseText: tr("已完成"), errorMsg: null }));
-    await addSpeedHistory({
+    const saved = await addSpeedHistory({
       type: "lan",
       downMbps: finalDown,
       upMbps: finalUp,
@@ -401,6 +401,7 @@ async function executeLanSpeedTest(
       downSamples: dlPoints,
       upSamples: ulPoints,
     });
+    if (!saved.ok) setRunState((prev) => ({ ...prev, errorMsg: tr("{0}（未写入测速历史）", saved.error || tr("保存失败")) }));
     await reloadHistory();
   } catch (e) {
     if (!ctrl.signal.aborted) {
