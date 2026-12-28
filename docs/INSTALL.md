@@ -51,4 +51,4 @@ cat /sys/fs/cgroup/cgroup.subtree_control   # 已经打开的
    echo "+cpu +memory +pids" > /sys/fs/cgroup/cgroup.subtree_control
    ```
 
-网口名称是固定的：`eth0` 算作 WAN。OpenWrt 在树莓派 4B 上默认把 `eth0` 用作 LAN，这时控制台显示的 WAN 数据不对。
+控制台从 OpenWrt 的 netifd 读取 `wan` 接口状态，优先用 `device` 统计流量，缺少该字段时使用 `l3_device`。可运行 `ubus call network.interface.wan status` 核对实际网口。

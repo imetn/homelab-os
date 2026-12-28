@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	gw "homelab-agent/internal/gateway"
 	"homelab-agent/internal/sysx"
 	"net/http"
 	"os"
@@ -89,27 +90,9 @@ func readHostServices() []HostServiceTelemetry {
 	return res
 }
 
-func detectWanL3Device() string {
-	if dev := currentWanDevice(); dev != "" {
-		return dev
-	}
-	return "pppoe-wan"
-}
-
-// SQM writes require the device reported by the router, never a guessed name.
+// SQM and capture require the routed device reported by netifd.
 func currentWanDevice() string {
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	out, err := sysx.Command(ctx, "ubus", "call", "network.interface.wan", "status").Output()
-	if err == nil {
-		var st struct {
-			L3Device string `json:"l3_device"`
-		}
-		if json.Unmarshal(out, &st) == nil && st.L3Device != "" {
-			return st.L3Device
-		}
-	}
-	return ""
+	return gw.ReadWANStatus(context.Background()).L3Device
 }
 
 func readSQMConfig() SQMTelemetry {

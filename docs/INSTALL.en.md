@@ -51,4 +51,4 @@ cat /sys/fs/cgroup/cgroup.subtree_control   # turned on
    echo "+cpu +memory +pids" > /sys/fs/cgroup/cgroup.subtree_control
    ```
 
-Port names are fixed: `eth0` counts as WAN. OpenWrt uses `eth0` as LAN on a Raspberry Pi 4B by default, and then the WAN figures of the console are wrong.
+The console reads the `wan` interface from OpenWrt’s netifd. It samples traffic on `device` and uses `l3_device` when `device` is missing. Run `ubus call network.interface.wan status` to check which port is in use.

@@ -147,7 +147,7 @@ To reset a lost password, run `--init-auth` again. It writes a new file: everybo
 
 ## Hardware Limits
 
-- Interface names are fixed: `eth0` with `pppoe-wan` is WAN, `br-lan` is LAN, and the port view shows `eth0` to `eth5`.
+- WAN telemetry reads `network.interface.wan` from netifd. It uses `device` for port counters and `l3_device` for routed traffic and address tracking. LAN remains `br-lan`. The chassis drawing shows `eth0` to `eth5`.
 - Usage and SMART views expect the `driveRoots` keys `nvme` and `sata`.
 - Daily totals and schedules use Beijing time (UTC+8).
 

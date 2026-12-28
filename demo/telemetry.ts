@@ -88,7 +88,7 @@ export function telemetry(q: URLSearchParams): Record<string, unknown> {
       host: "HomeLab Demo", osVersion: "OpenWrt 25.12.7", kernelVersion: "6.12.122",
       cpuPct: round(cpu), cpuCores: [0, 1, 2, 3].map((i) => round(cpu * (0.7 + 0.6 * noise(20 + i, ts / 3000)))),
       memUsedGb: round(4.1 + 0.3 * noise(2, ts / 60000), 2), memTotalGb: 15.4, uptimeSec: 3634512 + sec(ts - T0), tempC: Math.round(40 + 5 * noise(3, ts / 20000)),
-      cpuPowerW: round(4.2 + 2.4 * noise(4, ts / 4000)), load1: round(0.3 + 0.3 * noise(6, ts / 30000), 2), lanIp: "10.0.0.1", wanIp: "203.0.113.24",
+      cpuPowerW: round(4.2 + 2.4 * noise(4, ts / 4000)), load1: round(0.3 + 0.3 * noise(6, ts / 30000), 2), lanIp: "10.0.0.1", wanProto: "pppoe", wanIp: "203.0.113.24",
       wanAddress: { ipv6Prefix: "2001:db8:20::/60", since: sec(T0) - 9 * 86400, redials: 0, ipv4Changes: 0, prefixChanges: 0 },
       wanIsp: "Example Fiber", wanAsn: "AS64500", wanCarrierId: "other", wanOnline: true,
       wanLatencyMs: round(4.1 + 1.4 * noise(7, ts / 3000)), wanHopMs: round(1.6 + 0.5 * noise(9, ts / 3000)),
@@ -102,7 +102,7 @@ export function telemetry(q: URLSearchParams): Record<string, unknown> {
       },
     },
     ports: Array.from({ length: 6 }, (_, i) => ({
-      id: `eth${i}`, status: i === 4 ? "up-1g" : "up-2.5g", speedMbps: i === 4 ? 1000 : 2500, duplex: "Full", crcErrors: 0, ratesValid: true,
+      id: `eth${i}`, wan: i === 0, status: i === 4 ? "up-1g" : "up-2.5g", speedMbps: i === 4 ? 1000 : 2500, duplex: "Full", crcErrors: 0, ratesValid: true,
       rxMbps: i ? round(sum(behind(i), "up"), 3) : mbps(now.down), txMbps: i ? round(sum(behind(i), "down"), 3) : mbps(now.up),
     })),
     clients: here.map((d) => ({
