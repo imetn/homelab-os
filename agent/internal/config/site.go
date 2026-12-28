@@ -49,6 +49,17 @@ type APNode struct {
 	Radios         []APRadioRule `json:"radios,omitempty"`
 }
 
+type SwitchNode struct {
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	Model         string `json:"model,omitempty"`
+	IP            string `json:"ip,omitempty"`
+	MAC           string `json:"mac,omitempty"`
+	SNMPCommunity string `json:"snmpCommunity,omitempty"`
+	UplinkNode    string `json:"uplinkNode,omitempty"`
+	Location      string `json:"location,omitempty"`
+}
+
 // RoomMapping maps a Home Assistant entity or area identifier/keyword to a floorplan room.
 type RoomMapping struct {
 	RoomID   string `json:"roomId"`
@@ -70,6 +81,7 @@ type SiteConfig struct {
 	PrivateDomains   []string               `json:"privateDomains,omitempty"`
 	ProtectedDomains []string               `json:"protectedDomains,omitempty"`
 	APNodes          []APNode               `json:"apNodes,omitempty"`
+	SwitchNodes      []SwitchNode           `json:"switchNodes,omitempty"`
 	InfraMACs        []string               `json:"infraMacs,omitempty"`
 	InfraMACMasks    [][2]string            `json:"infraMacMasks,omitempty"`
 	RoomPresence     map[string]RoomMapping `json:"roomPresence,omitempty"`
