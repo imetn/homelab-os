@@ -21,7 +21,7 @@ type ClientTimelineSlot struct {
 	Domains          []HourlyDomainStat `json:"domains"`
 }
 
-// QueryClientTimeline returns chronological per-minute (24h) or per-hour (7d/30d/90d) domain visit slots for a device.
+// QueryClientTimeline returns chronological per-minute (1h/6h) or per-hour (24h/7d/30d/90d) domain visit slots for a device.
 func (tc *Collector) QueryClientTimeline(mac, ip, window, q string, ipMac, macV4 map[string]string, from, to int64) []ClientTimelineSlot {
 	slots, _, _ := tc.ClientTimeline(context.Background(), mac, ip, window, q, ipMac, macV4, from, to)
 	return slots
@@ -88,8 +88,8 @@ func (tc *Collector) clientTimelineMinutes(ctx context.Context, windowStr, q str
 			return nil, false, ErrHistoryBudget
 		}
 		slots = append(slots, slot)
-		if len(slots) > 360 {
-			return slots[:360], true, nil
+		if len(slots) > 361 {
+			return slots[:361], true, nil
 		}
 	}
 	return slots, false, ctx.Err()

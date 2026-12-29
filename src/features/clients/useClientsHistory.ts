@@ -13,15 +13,6 @@ import type { AuditWindow } from "./useClientLogs";
 import type { ClientModalTab } from "../../components/v5/ClientDetailLogsPanel";
 import { matchesClientAuditIdentity } from "./useClientLogs";
 
-const WINDOW_SECONDS: Record<AuditWindow, number> = {
-  "1h": 3600,
-  "6h": 6 * 3600,
-  "24h": 24 * 3600,
-  "7d": 7 * 24 * 3600,
-  "30d": 30 * 24 * 3600,
-  "90d": 90 * 24 * 3600,
-};
-
 export const CLIENT_WINDOW_OPTIONS: Array<{ id: AuditWindow; label: string }> = [
   { id: "1h", label: "1h" },
   { id: "6h", label: "6h" },
@@ -129,7 +120,7 @@ export function useClientsHistory(
     if (!activeId) return;
     const ctrl = new AbortController();
     const load = async () => {
-      const auditWin = tpWindow === "1h" || tpWindow === "6h" ? "24h" : tpWindow;
+      const auditWin = tpWindow;
       const auditRes = await fetchLiveClientAudit(activeMac, activeIp, auditWin, "", ctrl.signal);
       if (ctrl.signal.aborted) return;
       const auditIdentityOk = matchesClientAuditIdentity(auditRes, activeMac, activeIp);
@@ -137,9 +128,7 @@ export function useClientsHistory(
       let nextDomains: LiveClientAuditDomain[] = EMPTY_DOMAINS;
       if (auditIdentityOk && Array.isArray(auditRes?.timeline)) {
         const merged = new Map<string, LiveClientAuditDomain>();
-        const cutoff = Math.floor(Date.now() / 1000) - WINDOW_SECONDS[tpWindow];
         for (const sl of auditRes.timeline) {
-          if (sl.ts < cutoff) continue;
           for (const d of sl.domains || []) {
             const cur = merged.get(d.h);
             if (cur) {

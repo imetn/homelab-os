@@ -313,3 +313,104 @@ func TestAuditWiFiReconnectIgnoresWiredFallbackAfterAPReboot(t *testing.T) {
 		t.Fatalf("expected wifiMAC track SSID to stay LabWiFi (5G), got %q", gotSSID)
 	}
 }
+
+func TestClientTimeline24hUsesHourlyWithLeadingPartialAndNo180MinTruncation(t *testing.T) {
+	tc := NewCollectorWithMode(t.TempDir(), false)
+	now := time.Now().Truncate(time.Minute)
+	curHour := now.Truncate(time.Hour)
+	mac := "02:00:00:AA:BB:CC"
+	ip := "192.0.2.50"
+
+	// Populate 23 completed hours in Hourly + current hour + leading partial hour in Sealed.
+	for h := 1; h <= 23; h++ {
+		hUnix := curHour.Add(-time.Duration(h) * time.Hour).Unix()
+		tc.Hourly[hUnix] = &HourlyTrafficRollup{
+			HourUnix: hUnix,
+			Clients: map[string]HourlyClientRollup{
+				mac: {
+					DirectUp: 1000,
+					Conns:    1,
+					TopDomains: []HourlyDomainStat{
+						{Host: "example.com", Up: 1000, Conns: 1},
+					},
+				},
+			},
+		}
+	}
+	// Current partial hour minute bucket
+	curMin := now.Unix()
+	tc.Sealed[curMin] = &TrafficMinuteBucket{
+		MinuteUnix: curMin,
+		Clients: map[string]*ClientBucketStat{
+			mac: {DirectUp: 500, Conns: 1},
+		},
+		ClientDomains: map[string]map[string]*DomainBucketStat{
+			mac: {"example.com": {Up: 500, Conns: 1}},
+		},
+	}
+
+	// Leading partial hour [exactStart, firstFullHour) minute bucket + an out-of-window bucket before exactStart.
+	exactStart := now.Add(-24 * time.Hour).Truncate(time.Minute)
+	firstFullHour := curHour.Add(-23 * time.Hour)
+	var headExpected uint64
+	if exactStart.Before(firstFullHour) {
+		headMin := exactStart.Unix()
+		if exactStart.Add(time.Minute).Before(firstFullHour) {
+			headMin = exactStart.Add(time.Minute).Unix()
+		}
+		tc.Sealed[headMin] = &TrafficMinuteBucket{
+			MinuteUnix: headMin,
+			Clients: map[string]*ClientBucketStat{
+				mac: {DirectUp: 300, Conns: 1},
+			},
+			ClientDomains: map[string]map[string]*DomainBucketStat{
+				mac: {"head-partial.example": {Up: 300, Conns: 1}},
+			},
+		}
+		headExpected = 300
+	}
+	tooOldMin := exactStart.Add(-2 * time.Minute).Unix()
+	tc.Sealed[tooOldMin] = &TrafficMinuteBucket{
+		MinuteUnix: tooOldMin,
+		Clients: map[string]*ClientBucketStat{
+			mac: {DirectUp: 999, Conns: 1},
+		},
+		ClientDomains: map[string]map[string]*DomainBucketStat{
+			mac: {"too-old.example": {Up: 999, Conns: 1}},
+		},
+	}
+
+	slots, truncated, err := tc.ClientTimeline(t.Context(), mac, ip, "24h", "", map[string]string{ip: mac}, map[string]string{mac: ip}, 0, 0)
+	if err != nil {
+		t.Fatalf("ClientTimeline(24h) error: %v", err)
+	}
+	if truncated {
+		t.Fatalf("ClientTimeline(24h) unexpectedly truncated (got %d slots)", len(slots))
+	}
+	if len(slots) < 23 {
+		t.Fatalf("ClientTimeline(24h) got %d slots, want >= 23 hourly slots", len(slots))
+	}
+	var totalUp uint64
+	var sawHeadPartial, sawTooOld bool
+	for _, sl := range slots {
+		totalUp += sl.UpBytes
+		for _, d := range sl.Domains {
+			if d.Host == "head-partial.example" {
+				sawHeadPartial = true
+			}
+			if d.Host == "too-old.example" {
+				sawTooOld = true
+			}
+		}
+	}
+	wantUp := uint64(23*1000+500) + headExpected
+	if totalUp != wantUp {
+		t.Fatalf("ClientTimeline(24h) totalUp = %d, want %d", totalUp, wantUp)
+	}
+	if headExpected > 0 && !sawHeadPartial {
+		t.Fatalf("ClientTimeline(24h) missing leading partial-hour domain head-partial.example")
+	}
+	if sawTooOld {
+		t.Fatalf("ClientTimeline(24h) unexpectedly included out-of-window domain too-old.example")
+	}
+}
