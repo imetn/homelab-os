@@ -1,6 +1,6 @@
 /**
- * UI text in Chinese, English and Vietnamese. The Chinese source string is the key,
- * translations live in ./en*.ts and ./vi*.ts.
+ * UI text in Chinese, English, Vietnamese and Japanese. The Chinese source string is the key,
+ * translations live in ./en*.ts, ./vi*.ts and ./ja*.ts.
  *
  * The language is fixed before any other module is evaluated (see src/main.tsx),
  * so module level constants may call tr() too. Changing it reloads the page.
@@ -8,7 +8,7 @@
 
 import { safeLocalGet, safeLocalSet } from "../lib/storage.ts";
 
-export type Lang = "zh" | "en" | "vi";
+export type Lang = "zh" | "en" | "vi" | "ja";
 export type LangPreference = Lang | "auto";
 export type Messages = Readonly<Record<string, string>>;
 export type TextArg = string | number | boolean | null | undefined;
@@ -35,19 +35,23 @@ export function currentLang(): Lang {
 
 /** BCP 47 tag for Intl and toLocaleString. */
 export function localeTag(): string {
-  return lang === "en" ? "en-US" : lang === "vi" ? "vi-VN" : "zh-CN";
+  return lang === "en" ? "en-US" : lang === "vi" ? "vi-VN" : lang === "ja" ? "ja-JP" : "zh-CN";
 }
+
+const SUPPORTED = new Set<string>(["zh", "en", "vi", "ja"]);
 
 export function readLangPreference(): LangPreference {
   const saved = safeLocalGet(LANG_STORAGE_KEY);
-  return saved === "zh" || saved === "en" || saved === "vi" ? saved : "auto";
+  return saved !== null && SUPPORTED.has(saved) ? (saved as Lang) : "auto";
 }
 
 export function resolveLang(pref: LangPreference, browserLangs: readonly string[]): Lang {
   if (pref !== "auto") return pref;
   const first = browserLangs[0]?.toLowerCase() ?? "";
-  if (first === "" || first.startsWith("zh")) return "zh";
-  return first.startsWith("vi") ? "vi" : "en";
+  if (first.startsWith("vi")) return "vi";
+  if (first.startsWith("ja")) return "ja";
+  if (first !== "" && !first.startsWith("zh")) return "en";
+  return "zh";
 }
 
 export function saveLangPreference(pref: LangPreference): boolean {

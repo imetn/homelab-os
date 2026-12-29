@@ -69,15 +69,18 @@ var rescuePages = map[string]*template.Template{
 	"zh": parseRescuePage("zh"),
 	"en": parseRescuePage("en"),
 	"vi": parseRescuePage("vi"),
+	"ja": parseRescuePage("ja"),
 }
 
 func parseRescuePage(lang string) *template.Template {
-	pick := func(zh, en, vi string) string {
+	pick := func(zh, en, vi, ja string) string {
 		switch lang {
 		case "en":
 			return en
 		case "vi":
 			return vi
+		case "ja":
+			return ja
 		}
 		return zh
 	}
@@ -95,12 +98,16 @@ func rescueText(lang, text string) string {
 		if vi := rescueNotesVi[text]; vi != "" {
 			return vi
 		}
+	case "ja":
+		if ja := rescueNotesJa[text]; ja != "" {
+			return ja
+		}
 	}
 	return text
 }
 
-// rescueLang reports the language the browser gets: Chinese, Vietnamese or English. Anything but
-// Chinese or Vietnamese gets English. A language refused with q=0 is not used.
+// rescueLang reports the language the browser gets: Chinese, Vietnamese, Japanese or English.
+// Other languages fall back to English or Chinese as before. A language refused with q=0 is not used.
 func rescueLang(r *http.Request) string {
 	best, bestQ := "", 0.0
 	refused := map[string]bool{}
@@ -125,6 +132,8 @@ func rescueLang(r *http.Request) string {
 		return "zh"
 	case strings.HasPrefix(best, "vi"):
 		return "vi"
+	case strings.HasPrefix(best, "ja"):
+		return "ja"
 	case strings.HasPrefix(best, "en"):
 		return "en"
 	case refused["en"]:
@@ -159,13 +168,24 @@ var rescueNotesVi = map[string]string{
 	"未能确认限制已解除，请返回重试":                   "Chưa xác nhận được giới hạn đã gỡ. Hãy quay lại và thử lại.",
 }
 
-const rescueHTML = `<!doctype html><html lang="{{t "zh-Hans" "en" "vi"}}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{{t "HomeLab 恢复" "HomeLab Recovery" "Khôi phục HomeLab"}}</title><style>body{font:16px system-ui;margin:12vh auto;max-width:26rem;padding:1rem;color-scheme:light dark}h1{font-size:22px}button{border-radius:24px;background:#006fff;color:white;font:inherit;border:0;padding:12px 22px}</style>
-<h1>{{t "HomeLab 恢复" "HomeLab Recovery" "Khôi phục HomeLab"}}</h1><p>{{t "独立保护" "Independent guard" "Lớp bảo vệ độc lập"}} {{if .Alive}}{{t "正常" "OK" "bình thường"}}{{else}}{{t "未就绪" "not ready" "chưa sẵn sàng"}}{{end}}</p>
-{{if .Error}}<p>{{t "恢复记录异常，请检查网关" "Recovery record error. Check the gateway." "Bản ghi khôi phục có lỗi. Hãy kiểm tra gateway."}}</p>{{else if .Change.Manual}}<p>{{t "原配置已写回，服务需人工检查" "Previous config restored. Check the service manually." "Cấu hình gốc đã được ghi lại. Hãy kiểm tra dịch vụ thủ công."}}</p>{{else if .Change.Restoring}}<p>{{t "正在还原" "Reverting" "Đang khôi phục"}} {{.Change.Name}}</p>{{else if .Change.Ready}}<p>{{.Change.Name}} / {{.Change.Remaining}} {{t "秒" "s" "giây"}}</p>
-<form action="/undo" method="post"><input type="hidden" name="id" value="{{.Change.ID}}"><button type="submit">{{t "撤销网络变更" "Undo network change" "Hoàn tác thay đổi mạng"}}</button></form>{{else if .Change.ID}}<p>{{t "正在校验或还原" "Checking or reverting" "Đang kiểm tra hoặc khôi phục"}} {{.Change.Name}}</p>{{else}}<p>{{t "没有待确认的网络变更" "No pending network change" "Không có thay đổi mạng nào đang chờ xác nhận"}}</p>{{end}}
-{{if .Ctl.Unknown}}<p>{{t "设备限制状态未知" "Device restriction state unknown" "Chưa rõ trạng thái giới hạn thiết bị"}}</p>{{else if .Ctl.Limits}}<p>{{t "受限设备" "Restricted devices:" "Thiết bị bị giới hạn:"}} {{.Ctl.Limits}}{{t " 台" "" ""}}</p>{{end}}{{if .Ctl.Note}}<p>{{note .Ctl.Note}}</p>{{end}}
-{{if or .Ctl.Limits .Ctl.Unknown .Ctl.Note}}<form action="/clear" method="post"><button type="submit">{{t "解除全部设备限制" "Lift all device restrictions" "Gỡ mọi giới hạn thiết bị"}}</button></form>{{end}}</html>`
+var rescueNotesJa = map[string]string{
+	UnsavedLift:          "変更は保存されていません。再起動後に以前の制限が戻る可能性があります",
+	"变更已失效或正在处理":         "変更は無効になったか、現在処理中です",
+	"还原未完成，请检查状态":        "復元が完了していません。状態を確認してください",
+	"管控未运行":              "デバイス制御が実行されていません",
+	"正在处理另一项变更，请重试":      "別の変更を処理しています。再試行してください",
+	"限制已全部解除，管理入口保护未能保留": "すべての制限を解除しましたが、管理画面のアクセス保護を維持できませんでした",
+	"限制已全部解除，管理入口保护未能保留；" + UnsavedLift: "すべての制限を解除しましたが、管理画面のアクセス保護を維持できませんでした。変更は保存されていません。再起動後に以前の制限が戻る可能性があります",
+	"未能确认限制已解除，请返回重试":                   "制限が解除されたことを確認できませんでした。戻って再試行してください",
+}
+
+const rescueHTML = `<!doctype html><html lang="{{t "zh-Hans" "en" "vi" "ja"}}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{t "HomeLab 恢复" "HomeLab Recovery" "Khôi phục HomeLab" "HomeLab 復旧"}}</title><style>body{font:16px system-ui;margin:12vh auto;max-width:26rem;padding:1rem;color-scheme:light dark}h1{font-size:22px}button{border-radius:24px;background:#006fff;color:white;font:inherit;border:0;padding:12px 22px}</style>
+<h1>{{t "HomeLab 恢复" "HomeLab Recovery" "Khôi phục HomeLab" "HomeLab 復旧"}}</h1><p>{{t "独立保护" "Independent guard" "Lớp bảo vệ độc lập" "独立ガード"}} {{if .Alive}}{{t "正常" "OK" "bình thường" "正常"}}{{else}}{{t "未就绪" "not ready" "chưa sẵn sàng" "準備未完了"}}{{end}}</p>
+{{if .Error}}<p>{{t "恢复记录异常，请检查网关" "Recovery record error. Check the gateway." "Bản ghi khôi phục có lỗi. Hãy kiểm tra gateway." "復旧記録に異常があります。ゲートウェイを確認してください"}}</p>{{else if .Change.Manual}}<p>{{t "原配置已写回，服务需人工检查" "Previous config restored. Check the service manually." "Cấu hình gốc đã được ghi lại. Hãy kiểm tra dịch vụ thủ công." "元の設定を書き戻しました。サービスを手動で確認してください"}}</p>{{else if .Change.Restoring}}<p>{{t "正在还原" "Reverting" "Đang khôi phục" "復元中"}} {{.Change.Name}}</p>{{else if .Change.Ready}}<p>{{.Change.Name}} / {{.Change.Remaining}} {{t "秒" "s" "giây" "秒"}}</p>
+<form action="/undo" method="post"><input type="hidden" name="id" value="{{.Change.ID}}"><button type="submit">{{t "撤销网络变更" "Undo network change" "Hoàn tác thay đổi mạng" "ネットワーク変更を取り消す"}}</button></form>{{else if .Change.ID}}<p>{{t "正在校验或还原" "Checking or reverting" "Đang kiểm tra hoặc khôi phục" "確認または復元中"}} {{.Change.Name}}</p>{{else}}<p>{{t "没有待确认的网络变更" "No pending network change" "Không có thay đổi mạng nào đang chờ xác nhận" "確認待ちのネットワーク変更はありません"}}</p>{{end}}
+{{if .Ctl.Unknown}}<p>{{t "设备限制状态未知" "Device restriction state unknown" "Chưa rõ trạng thái giới hạn thiết bị" "デバイス制限の状態が不明です"}}</p>{{else if .Ctl.Limits}}<p>{{t "受限设备" "Restricted devices:" "Thiết bị bị giới hạn:" "制限中のデバイス:"}} {{.Ctl.Limits}}{{t " 台" "" "" " 台"}}</p>{{end}}{{if .Ctl.Note}}<p>{{note .Ctl.Note}}</p>{{end}}
+{{if or .Ctl.Limits .Ctl.Unknown .Ctl.Note}}<form action="/clear" method="post"><button type="submit">{{t "解除全部设备限制" "Lift all device restrictions" "Gỡ mọi giới hạn thiết bị" "すべてのデバイス制限を解除"}}</button></form>{{end}}</html>`
 
 // RescueHandler returns the HTTP handler for the local LAN TLS rescue page.
 func RescueHandler(s *safeops.Store, cfg RescueConfig) http.Handler {

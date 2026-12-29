@@ -14,6 +14,7 @@ const OPTIONS: Array<{ value: LangPreference; label: string }> = [
   { value: "zh", label: "中文" },
   { value: "en", label: "English" },
   { value: "vi", label: "Tiếng Việt" },
+  { value: "ja", label: "日本語" },
   { value: "auto", label: tr("自动") },
 ];
 

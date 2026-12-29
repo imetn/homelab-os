@@ -3,9 +3,9 @@ import { DOMAINS, egressOf, flows, proxies } from "./proxy.ts";
 import { DAY, HOUR, T0, dateOf, hash, noise, rnd, round, sec, seedOf, t } from "./util.ts";
 
 export const CATEGORIES = [
-  ["streaming", "视频与流媒体", "#ef4444", 46], ["dev", "开发与代码", "#0f172a", 31], ["ai", "AI / LLM", "#8b5cf6", 38],
-  ["cloud", "云服务与办公", "#3b82f6", 22], ["apple", "Apple / iCloud", "#64748b", 14], ["social", "社交与通讯", "#10b981", 12],
-  ["homelab", "自建与内网", "#006FFF", 9], ["smart", "智能家居 / IoT", "#f97316", 9],
+  ["streaming", t("视频与流媒体", "Video & streaming", "Video và phát trực tuyến", "動画とストリーミング"), "#ef4444", 46], ["dev", t("开发与代码", "Dev & code", "Lập trình và mã", "開発とコード"), "#0f172a", 31], ["ai", "AI / LLM", "#8b5cf6", 38],
+  ["cloud", t("云服务与办公", "Cloud & office", "Đám mây và văn phòng", "クラウドとオフィス"), "#3b82f6", 22], ["apple", "Apple / iCloud", "#64748b", 14], ["social", t("社交与通讯", "Social & messaging", "Mạng xã hội và nhắn tin", "SNSとメッセージ"), "#10b981", 12],
+  ["homelab", t("自建与内网", "Self-hosted & LAN", "Tự dựng và LAN", "セルフホストとLAN"), "#006FFF", 9], ["smart", t("智能家居 / IoT", "Smart home / IoT", "Nhà thông minh / IoT", "スマートホーム / IoT"), "#f97316", 9],
 ] as const;
 
 export interface Container { id: string; name: string; image: string; cpu: number; mem: number; limit: number; ports: string; running: boolean; since: number }
@@ -115,15 +115,15 @@ export function telemetry(q: URLSearchParams): Record<string, unknown> {
       historyTx: Array.from({ length: 60 }, (_, i) => round(rate(d, "up", ts - (60 - i) * 2000), 3)),
     })),
     disks: [
-      { id: "nvme-docker", name: t("NVMe 应用盘", "NVMe apps", "Ổ ứng dụng NVMe"), model: "NVMe SSD 1TB", mount: "/mnt/nvme", device: "/dev/nvme0n1p4", filesystem: "ext4", role: t("Docker / 应用", "Docker / apps", "Docker / ứng dụng"), usedGb: 318.4, totalGb: 931.5, tempC: 41, readMBs: round(16 * noise(14, ts / 4000)), writeMBs: round(9 * noise(15, ts / 4000)), state: "active" },
-      { id: "sata-data", name: t("数据盘", "Data disk", "Ổ dữ liệu"), model: "SATA SSD 4TB", mount: "/mnt/sata", device: "/dev/sda1", filesystem: "ext4", role: t("影音 / 照片 / 备份", "Media / photos / backups", "Media / ảnh / sao lưu"), usedGb: 2316, totalGb: 3725, tempC: 36, readMBs: round(90 * noise(16, ts / 6000)), writeMBs: round(26 * noise(17, ts / 6000)), state: "active" },
+      { id: "nvme-docker", name: t("NVMe 应用盘", "NVMe apps", "Ổ ứng dụng NVMe", "NVMe アプリ用"), model: "NVMe SSD 1TB", mount: "/mnt/nvme", device: "/dev/nvme0n1p4", filesystem: "ext4", role: t("Docker / 应用", "Docker / apps", "Docker / ứng dụng", "Docker / アプリ"), usedGb: 318.4, totalGb: 931.5, tempC: 41, readMBs: round(16 * noise(14, ts / 4000)), writeMBs: round(9 * noise(15, ts / 4000)), state: "active" },
+      { id: "sata-data", name: t("数据盘", "Data disk", "Ổ dữ liệu", "データディスク"), model: "SATA SSD 4TB", mount: "/mnt/sata", device: "/dev/sda1", filesystem: "ext4", role: t("影音 / 照片 / 备份", "Media / photos / backups", "Media / ảnh / sao lưu", "映像 / 写真 / バックアップ"), usedGb: 2316, totalGb: 3725, tempC: 36, readMBs: round(90 * noise(16, ts / 6000)), writeMBs: round(26 * noise(17, ts / 6000)), state: "active" },
     ],
     docker: containers.map((c, i) => ({
       id: c.id, name: c.name, image: c.image, stack: "homelab", status: c.running ? "running" : "exited", uptime: uptime(c, ts), ports: c.ports,
       network: i % 2 ? "bridge" : "host", volumes: [`/mnt/nvme/apps/${c.name}:/config:rw`],
       cpuPct: c.running ? round(c.cpu * (0.5 + noise(seedOf(c.name), ts / 3000))) : 0, memMb: c.running ? Math.round(c.mem * (0.97 + 0.05 * noise(seedOf(c.name) ^ 1, ts / 20000))) : 0, memLimitMb: c.limit,
     })),
-    services: [["dnsmasq", "Dnsmasq DNS / DHCP"], ["nikki", "Mihomo（Nikki）"], ["sqm", "SQM CAKE 防膨胀"], ["dockerd", "Docker 引擎"], ["tailscale", "Tailscale 外网救援"], ["dropbear", "Dropbear SSH"]].map(([id, name]) => ({ id, name, running: true, enabled: true })),
+    services: [["dnsmasq", "Dnsmasq DNS / DHCP"], ["nikki", "Mihomo（Nikki）"], ["sqm", t("SQM CAKE 防膨胀", "SQM CAKE anti-bufferbloat", "SQM CAKE chống bufferbloat", "SQM CAKE バッファブロート対策")], ["dockerd", t("Docker 引擎", "Docker engine", "Docker engine", "Docker エンジン")], ["tailscale", t("Tailscale 外网救援", "Tailscale remote rescue", "Tailscale cứu hộ từ xa", "Tailscale 外部救済")], ["dropbear", "Dropbear SSH"]].map(([id, name]) => ({ id, name, running: true, enabled: true })),
     sqm: { enabled: true, iface: "pppoe-wan", downKbps: 950000, upKbps: 95000, qdisc: "cake" },
     tailscale: { online: true, ip: "100.64.0.1", version: "1.106.4", directPeers: 4, relayPeers: 0 },
   };

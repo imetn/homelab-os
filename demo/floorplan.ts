@@ -2,8 +2,8 @@ import { APS, OPERATOR } from "./home.ts";
 import { T0, sec, t } from "./util.ts";
 
 type Kind = "exterior" | "glass" | "partition" | "load-bearing";
-const room = (id: string, zh: string, en: string, vi: string, area: number, x0: number, y0: number, x1: number, y1: number, tint: string, adjacent: string[], excluded = false): Record<string, unknown> => ({
-  id, name: t(zh, en, vi), area: `${area}m²`, poly: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], labelPos: [(x0 + x1) / 2, (y0 + y1) / 2],
+const room = (id: string, zh: string, en: string, vi: string, ja: string, area: number, x0: number, y0: number, x1: number, y1: number, tint: string, adjacent: string[], excluded = false): Record<string, unknown> => ({
+  id, name: t(zh, en, vi, ja), area: `${area}m²`, poly: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], labelPos: [(x0 + x1) / 2, (y0 + y1) / 2],
   probePos: [(x0 + x1) / 2, (y0 + y1) / 2 + 200], tint, adjacent, ...(excluded ? { excludeFromCoverage: true } : {}),
 });
 const wall = (x1: number, y1: number, x2: number, y2: number, kind: Kind): Record<string, unknown> => ({ x1, y1, x2, y2, kind });
@@ -13,17 +13,17 @@ export const layout = {
   version: 1, widthMm: 13600, heightMm: 9600,
   outline: [[0, 0], [13600, 0], [13600, 8200], [8800, 8200], [8800, 9600], [3400, 9600], [3400, 8200], [0, 8200]],
   rooms: [
-    room("study", "书房", "Study", "Phòng làm việc", 11.2, 0, 0, 3400, 3300, "bedroom", ["living", "kitchen"]),
-    room("kitchen", "厨房", "Kitchen", "Nhà bếp", 8.6, 3400, 0, 6000, 3300, "wet", ["living", "study"]),
-    room("bath", "客卫", "Bathroom", "Phòng vệ sinh khách", 5.6, 6000, 0, 7700, 3300, "wet", ["corridor"]),
-    room("kids", "儿童房", "Kids room", "Phòng trẻ em", 11.6, 7700, 0, 11200, 3300, "bedroom", ["corridor"]),
-    room("bath-m", "主卫", "En suite", "Phòng vệ sinh chính", 7.9, 11200, 0, 13600, 3300, "wet", ["master"]),
-    room("entry", "玄关", "Hallway", "Sảnh vào", 6.6, 0, 3300, 2000, 6600, "hall", ["living"], true),
-    room("living", "客餐厅", "Living room", "Phòng khách và phòng ăn", 34, 2000, 3300, 8800, 8200, "living", ["study", "kitchen", "corridor", "balcony", "entry"]),
-    room("corridor", "走道", "Corridor", "Hành lang", 6.2, 8800, 3300, 13600, 4600, "hall", ["living", "kids", "master", "bath"], true),
-    room("master", "主卧", "Bedroom", "Phòng ngủ chính", 17.3, 8800, 4600, 13600, 8200, "bedroom", ["corridor", "bath-m"]),
-    room("store", "储物间", "Storage", "Phòng chứa đồ", 3.2, 0, 6600, 2000, 8200, "hall", ["entry"], true),
-    room("balcony", "阳台", "Balcony", "Ban công", 7.6, 3400, 8200, 8800, 9600, "balcony", ["living"]),
+    room("study", "书房", "Study", "Phòng làm việc", "書斎", 11.2, 0, 0, 3400, 3300, "bedroom", ["living", "kitchen"]),
+    room("kitchen", "厨房", "Kitchen", "Nhà bếp", "キッチン", 8.6, 3400, 0, 6000, 3300, "wet", ["living", "study"]),
+    room("bath", "客卫", "Bathroom", "Phòng vệ sinh khách", "トイレ", 5.6, 6000, 0, 7700, 3300, "wet", ["corridor"]),
+    room("kids", "儿童房", "Kids room", "Phòng trẻ em", "子供部屋", 11.6, 7700, 0, 11200, 3300, "bedroom", ["corridor"]),
+    room("bath-m", "主卫", "En suite", "Phòng vệ sinh chính", "浴室", 7.9, 11200, 0, 13600, 3300, "wet", ["master"]),
+    room("entry", "玄关", "Hallway", "Sảnh vào", "玄関", 6.6, 0, 3300, 2000, 6600, "hall", ["living"], true),
+    room("living", "客餐厅", "Living room", "Phòng khách và phòng ăn", "リビング", 34, 2000, 3300, 8800, 8200, "living", ["study", "kitchen", "corridor", "balcony", "entry"]),
+    room("corridor", "走道", "Corridor", "Hành lang", "廊下", 6.2, 8800, 3300, 13600, 4600, "hall", ["living", "kids", "master", "bath"], true),
+    room("master", "主卧", "Bedroom", "Phòng ngủ chính", "主寝室", 17.3, 8800, 4600, 13600, 8200, "bedroom", ["corridor", "bath-m"]),
+    room("store", "储物间", "Storage", "Phòng chứa đồ", "収納室", 3.2, 0, 6600, 2000, 8200, "hall", ["entry"], true),
+    room("balcony", "阳台", "Balcony", "Ban công", "ベランダ", 7.6, 3400, 8200, 8800, 9600, "balcony", ["living"]),
   ],
   walls: [
     wall(0, 0, 13600, 0, "exterior"), wall(13600, 0, 13600, 8200, "exterior"), wall(13600, 8200, 8800, 8200, "exterior"), wall(8800, 8200, 8800, 9600, "exterior"),
@@ -58,9 +58,9 @@ export const config = (): Record<string, unknown> => ({ ...pinState(), surveys, 
 
 export const presence = (): Record<string, unknown> => ({
   ok: true, source: "Home Assistant", updatedAt: sec(Date.now()),
-  sensors: ([["living", "客餐厅", "Living room", "Phòng khách và phòng ăn", 4, 320], ["kitchen", "厨房", "Kitchen", "Nhà bếp", 7, 210], ["master", "主卧", "Bedroom", "Phòng ngủ chính", 11, 4], ["study", "书房", "Study", "Phòng làm việc", 5, 180]] as const).map(([roomId, zh, en, vi, period, lux], i) => {
+  sensors: ([["living", "客餐厅", "Living room", "Phòng khách và phòng ăn", "リビングダイニング", 4, 320], ["kitchen", "厨房", "Kitchen", "Nhà bếp", "キッチン", 7, 210], ["master", "主卧", "Bedroom", "Phòng ngủ chính", "主寝室", 11, 4], ["study", "书房", "Study", "Phòng làm việc", "書斎", 5, 180]] as const).map(([roomId, zh, en, vi, ja, period, lux], i) => {
     // Somebody walks from room to room every few minutes.
     const slot = Math.floor((Date.now() - T0) / (period * 60e3)), occupied = (slot + i) % 3 !== 2;
-    return { id: `p${i}`, entityId: `binary_sensor.presence_${roomId}`, name: t(`${zh}人在传感器`, `${en} presence`, `Cảm biến hiện diện ${vi}`), roomId, roomLabel: t(zh, en, vi), occupied, state: occupied ? "on" : "off", changedAt: sec(T0 + slot * period * 60e3), lux, batteryPct: 90 - i * 3 };
+    return { id: `p${i}`, entityId: `binary_sensor.presence_${roomId}`, name: t(`${zh}人在传感器`, `${en} presence`, `Cảm biến hiện diện ${vi}`, `${ja}在席センサー`), roomId, roomLabel: t(zh, en, vi, ja), occupied, state: occupied ? "on" : "off", changedAt: sec(T0 + slot * period * 60e3), lux, batteryPct: 90 - i * 3 };
   }),
 });

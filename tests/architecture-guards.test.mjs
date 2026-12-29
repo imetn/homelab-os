@@ -352,7 +352,7 @@ test("ARCH15: zero hardcoded home AP models, room names, area literals, or fabri
     if (rel === "components/HardwareGlyph.tsx") continue;
     // The dictionary quotes the agent's own messages, which name the main AP by its role.
     const text = fs.readFileSync(f, "utf8");
-    const lines = (rel === "i18n/server-en.ts" || rel === "i18n/server-vi.ts" ? text.replaceAll("主 AP", "") : text).split("\n");
+    const lines = (rel === "i18n/server-en.ts" || rel === "i18n/server-vi.ts" || rel === "i18n/server-ja.ts" ? text.replaceAll("主 AP", "") : text).split("\n");
     lines.forEach((line, idx) => {
       if (forbidden.test(line)) {
         offenders.push(`${rel}:${idx + 1}: ${line.trim()}`);

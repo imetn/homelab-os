@@ -6,11 +6,11 @@ import { containers } from "./telemetry.ts";
 
 export const zones = {
   iotCount: devices.filter((d) => d.band === "iot").length,
-  rules: ([["iot", "internal", "允许已建立连接回包", "Allow replies", "Cho phép trả lời kết nối đã thiết lập", "allow", "ALL"], ["iot", "internal", "拦截 IoT 主动访问内网", "Block IoT to LAN", "Chặn IoT chủ động truy cập mạng nội bộ", "block", "TCP SYN"], ["iot", "vpn", "禁止 IoT 访问 VPN 子网", "Block IoT to VPN", "Cấm IoT truy cập subnet VPN", "block", "ALL"], ["iot", "external", "IoT 外网仅走 443 / 8883", "IoT internet on 443 / 8883 only", "IoT ra internet chỉ qua 443 / 8883", "limit", "TCP 443 / 8883"], ["iot", "gateway", "禁止 IoT 访问管理端口", "Block IoT to admin ports", "Cấm IoT truy cập cổng quản trị", "limit", "TCP 22 / 80 / 443"], ["vpn", "internal", "允许 VPN 回家访问内网", "Allow VPN to LAN", "Cho phép VPN về nhà truy cập mạng nội bộ", "allow", "ALL"], ["external", "gateway", "拦截公网入站", "Block inbound from the internet", "Chặn kết nối đến từ internet", "block", "ALL INBOUND"]] as const)
-    .map(([srcZone, dstZone, zh, en, vi, action, protoPort], i) => ({ id: `z${i}`, srcZone, dstZone, name: t(zh, en, vi), action, protoPort, enabled: true, builtin: true, kernelEnforced: true, hits: Math.round(9000 * rnd(300, i)) })),
+  rules: ([["iot", "internal", "允许已建立连接回包", "Allow replies", "Cho phép trả lời kết nối đã thiết lập", "確立済み接続の返信を許可", "allow", "ALL"], ["iot", "internal", "拦截 IoT 主动访问内网", "Block IoT to LAN", "Chặn IoT chủ động truy cập mạng nội bộ", "IoT から LAN への通信をブロック", "block", "TCP SYN"], ["iot", "vpn", "禁止 IoT 访问 VPN 子网", "Block IoT to VPN", "Cấm IoT truy cập subnet VPN", "IoT から VPN サブネットへのアクセスを禁止", "block", "ALL"], ["iot", "external", "IoT 外网仅走 443 / 8883", "IoT internet on 443 / 8883 only", "IoT ra internet chỉ qua 443 / 8883", "IoT の外部通信は 443 / 8883 のみ許可", "limit", "TCP 443 / 8883"], ["iot", "gateway", "禁止 IoT 访问管理端口", "Block IoT to admin ports", "Cấm IoT truy cập cổng quản trị", "IoT から管理ポートへのアクセスを禁止", "limit", "TCP 22 / 80 / 443"], ["vpn", "internal", "允许 VPN 回家访问内网", "Allow VPN to LAN", "Cho phép VPN về nhà truy cập mạng nội bộ", "VPN から自宅 LAN へのアクセスを許可", "allow", "ALL"], ["external", "gateway", "拦截公网入站", "Block inbound from the internet", "Chặn kết nối đến từ internet", "外部からのインバウンド通信をブロック", "block", "ALL INBOUND"]] as const)
+    .map(([srcZone, dstZone, zh, en, vi, ja, action, protoPort], i) => ({ id: `z${i}`, srcZone, dstZone, name: t(zh, en, vi, ja), action, protoPort, enabled: true, builtin: true, kernelEnforced: true, hits: Math.round(9000 * rnd(300, i)) })),
 };
 
-const forwards = [[t("远程照片", "Photos", "Ảnh từ xa"), "tcp", "2283", "10.0.0.12"], [t("家庭影音", "Media", "Media gia đình"), "tcp", "8096", "10.0.0.12"], ["PlayStation 5", "udp", "9308", "10.0.0.26"]] as const;
+const forwards = [[t("远程照片", "Photos", "Ảnh từ xa", "写真"), "tcp", "2283", "10.0.0.12"], [t("家庭影音", "Media", "Media gia đình", "メディア"), "tcp", "8096", "10.0.0.12"], ["PlayStation 5", "udp", "9308", "10.0.0.26"]] as const;
 export const portForwards = {
   rules: forwards.map(([name, proto, port, destIp], i) => ({ id: `pf${i}`, name, enabled: true, proto, src: "wan", srcDport: port, dest: "lan", destIp, destPort: port, reflection: true, managed: true })),
 };
@@ -39,13 +39,13 @@ export const wanEvents = (): Record<string, unknown> => ({
   events: [{ kind: "failure", source: "probe", start: sec(T0 - 7.4 * HOUR) - 240, end: sec(T0 - 7.4 * HOUR), endState: "recovered" }],
 });
 export const crontab = {
-  jobs: ([["0 3 * * *", "/opt/backup/photos.sh", "每天备份照片", "Back up photos", "Sao lưu ảnh mỗi ngày"], ["0 4 * * 0", "/opt/backup/config.sh", "每周备份网关配置", "Weekly config backup", "Sao lưu cấu hình gateway mỗi tuần"], ["30 6 * * *", "/opt/rules/update.sh", "更新规则集", "Update rule sets", "Cập nhật bộ quy tắc"]] as const)
-    .map(([schedule, command, zh, en, vi], i) => ({ id: `c${i}`, lineNo: i + 1, schedule, command, comment: t(zh, en, vi), enabled: true, system: false })),
+  jobs: ([["0 3 * * *", "/opt/backup/photos.sh", "每天备份照片", "Back up photos", "Sao lưu ảnh mỗi ngày", "写真を毎日バックアップ"], ["0 4 * * 0", "/opt/backup/config.sh", "每周备份网关配置", "Weekly config backup", "Sao lưu cấu hình gateway mỗi tuần", "ゲートウェイ設定を毎週バックアップ"], ["30 6 * * *", "/opt/rules/update.sh", "更新规则集", "Update rule sets", "Cập nhật bộ quy tắc", "ルールセットを更新"]] as const)
+    .map(([schedule, command, zh, en, vi, ja], i) => ({ id: `c${i}`, lineNo: i + 1, schedule, command, comment: t(zh, en, vi, ja), enabled: true, system: false })),
 };
 export const bluetooth = (): Record<string, unknown> => ({
-  available: true, readAt: new Date().toISOString(), gateways: [{ name: t("客厅中枢网关", "Living Room Hub", "Gateway trung tâm phòng khách"), model: "demo.gateway", did: "1", firmware: "4.0" }],
-  devices: ([["书房温湿度计", "Study Thermometer", "Nhiệt ẩm kế phòng làm việc", "ble", -58], ["卫生间温湿度计", "Bathroom Thermometer", "Nhiệt ẩm kế phòng vệ sinh", "ble", -71], ["大门门锁", "Front Door Lock", "Khóa cửa chính", "ble", -64], ["走道灯", "Corridor Light", "Đèn hành lang", "mesh", -55]] as const)
-    .map(([zh, en, vi, type, rssi], i) => ({ did: `b${i}`, name: t(zh, en, vi), model: "demo.sensor", type, gateway: "1", mac: `02:4C:AB:00:01:0${i}`, rssi: Math.round(rssi - 2 + 4 * noise(330 + i, Date.now() / 9000)), lastSeen: new Date(Date.now() - 20e3).toISOString(), ...(type === "mesh" ? { hops: 1 } : {}) })),
+  available: true, readAt: new Date().toISOString(), gateways: [{ name: t("客厅中枢网关", "Living Room Hub", "Gateway trung tâm phòng khách", "リビングのハブ"), model: "demo.gateway", did: "1", firmware: "4.0" }],
+  devices: ([["书房温湿度计", "Study Thermometer", "Nhiệt ẩm kế phòng làm việc", "書斎の温湿度計", "ble", -58], ["卫生间温湿度计", "Bathroom Thermometer", "Nhiệt ẩm kế phòng vệ sinh", "バスルームの温湿度計", "ble", -71], ["大门门锁", "Front Door Lock", "Khóa cửa chính", "玄関のドアロック", "ble", -64], ["走道灯", "Corridor Light", "Đèn hành lang", "廊下の照明", "mesh", -55]] as const)
+    .map(([zh, en, vi, ja, type, rssi], i) => ({ did: `b${i}`, name: t(zh, en, vi, ja), model: "demo.sensor", type, gateway: "1", mac: `02:4C:AB:00:01:0${i}`, rssi: Math.round(rssi - 2 + 4 * noise(330 + i, Date.now() / 9000)), lastSeen: new Date(Date.now() - 20e3).toISOString(), ...(type === "mesh" ? { hops: 1 } : {}) })),
 });
 export const notify = {
   enabled: true, events: { wan: true, address: false, device: true, temperature: true, rollback: true, collection: false },
@@ -78,7 +78,7 @@ export function radioHistory(clients: { n5: number; n24: number }): Array<Record
 }
 
 export const pings = (): Array<Record<string, unknown>> =>
-  ([["cn", "主测速节点", "203.0.113.1", 4.2], ["apple", "Apple", "www.apple.com", 8.4], ["cloudflare", "Cloudflare", "1.1.1.1", 41], ["google", "Google", "8.8.8.8", 38], ["github", "GitHub", "github.com", 62]] as const)
+  ([["cn", t("主测速节点", "Primary speed test node", "Nút đo tốc độ chính", "メイン測速ノード"), "203.0.113.1", 4.2], ["apple", "Apple", "www.apple.com", 8.4], ["cloudflare", "Cloudflare", "1.1.1.1", 41], ["google", "Google", "8.8.8.8", 38], ["github", "GitHub", "github.com", 62]] as const)
     .map(([id, label, host, ms]) => ({ id, label, host, latencyMs: round(ms * (0.95 + 0.1 * noise(seedOf(id), Date.now() / 4000))), at: sec(Date.now()) }));
 
 // ---- containers ----
@@ -110,19 +110,19 @@ export function logLine(name: string, i: number, at: number): string {
 export const fileRoots = {
   ok: true,
   roots: [
-    { id: "nvme", label: t("NVMe 应用盘", "NVMe apps", "Ổ ứng dụng NVMe"), subtitle: "", mountPoint: "/mnt/nvme", filesystem: "ext4", exists: true, readOnly: false, totalGb: 931.5, usedGb: 318.4, freeGb: 613.1 },
-    { id: "sata", label: t("数据盘", "Data disk", "Ổ dữ liệu"), subtitle: "", mountPoint: "/mnt/sata", filesystem: "ext4", exists: true, readOnly: false, totalGb: 3725, usedGb: 2316, freeGb: 1409 },
+    { id: "nvme", label: t("NVMe 应用盘", "NVMe apps", "Ổ ứng dụng NVMe", "NVMe アプリ用"), subtitle: "", mountPoint: "/mnt/nvme", filesystem: "ext4", exists: true, readOnly: false, totalGb: 931.5, usedGb: 318.4, freeGb: 613.1 },
+    { id: "sata", label: t("数据盘", "Data disk", "Ổ dữ liệu", "データディスク"), subtitle: "", mountPoint: "/mnt/sata", filesystem: "ext4", exists: true, readOnly: false, totalGb: 3725, usedGb: 2316, freeGb: 1409 },
   ],
 };
 type Node = [name: string, size?: number];
-const PHOTOS = t("照片", "Photos", "Ảnh"), MEDIA = t("影音", "Media", "Media"), BACKUP = t("备份", "Backups", "Sao lưu"), DOCS = t("文档", "Documents", "Tài liệu"), SUMMER = t("2026 夏 海边", "2026 Summer Beach", "2026 Hè biển");
+const PHOTOS = t("照片", "Photos", "Ảnh", "写真"), MEDIA = t("影音", "Media", "Media", "映像"), BACKUP = t("备份", "Backups", "Sao lưu", "バックアップ"), DOCS = t("文档", "Documents", "Tài liệu", "書類"), SUMMER = t("2026 夏 海边", "2026 Summer Beach", "2026 Hè biển", "2026 夏 海辺");
 const folders: Record<string, Node[]> = {
-  "sata:/": [[PHOTOS], [MEDIA], [BACKUP], [DOCS], ["Time Machine"], [t("家庭录像 2026.mkv", "Family video 2026.mkv", "Video gia đình 2026.mkv"), 2.4e9], [t("装修图纸.dwg", "Renovation plan.dwg", "Bản vẽ sửa nhà.dwg"), 1.8e7]],
+  "sata:/": [[PHOTOS], [MEDIA], [BACKUP], [DOCS], ["Time Machine"], [t("家庭录像 2026.mkv", "Family video 2026.mkv", "Video gia đình 2026.mkv", "家族ビデオ 2026.mkv"), 2.4e9], [t("装修图纸.dwg", "Renovation plan.dwg", "Bản vẽ sửa nhà.dwg", "リフォーム図面.dwg"), 1.8e7]],
   [`sata:/${PHOTOS}`]: [[SUMMER], ...Array.from({ length: 14 }, (_, i): Node => [`IMG_${4412 + i}.HEIC`, 2.4e6 + 3e6 * rnd(340, i)])],
   [`sata:/${PHOTOS}/${SUMMER}`]: Array.from({ length: 22 }, (_, i): Node => [`IMG_${3120 + i}.HEIC`, 2.4e6 + 3e6 * rnd(341, i)]),
-  [`sata:/${MEDIA}`]: [[t("电影", "Movies", "Phim")], [t("剧集", "Series", "Phim bộ")], [t("音乐", "Music", "Nhạc")]],
+  [`sata:/${MEDIA}`]: [[t("电影", "Movies", "Phim", "映画")], [t("剧集", "Series", "Phim bộ", "シリーズ")], [t("音乐", "Music", "Nhạc", "音楽")]],
   [`sata:/${BACKUP}`]: [0, 1, 2, 3].map((i): Node => [`gateway-${dateOf(T0 - i * 7 * DAY)}.tar.gz`, 4.2e7 + 1e6 * i]),
-  [`sata:/${DOCS}`]: [[t("保修卡.docx", "Warranty.docx", "Thẻ bảo hành.docx"), 2.1e5], [t("家庭预算.xlsx", "Budget.xlsx", "Ngân sách gia đình.xlsx"), 8.4e4]],
+  [`sata:/${DOCS}`]: [[t("保修卡.docx", "Warranty.docx", "Thẻ bảo hành.docx", "保証書.docx"), 2.1e5], [t("家庭预算.xlsx", "Budget.xlsx", "Ngân sách gia đình.xlsx", "家計簿.xlsx"), 8.4e4]],
   "nvme:/": [["apps"], ["docker"], ["swapfile", 2.1e9]],
   "nvme:/apps": containers.map((c): Node => [c.name]),
 };
@@ -156,7 +156,7 @@ export const hdIdle = { available: true, enabled: true, disk: "sda", idleMinutes
 export const sambaShares = { shares: [{ id: "s0", name: PHOTOS, path: `/mnt/sata/${PHOTOS}`, users: "family", readOnly: false, guestOk: false, browseable: true }, { id: "s1", name: MEDIA, path: `/mnt/sata/${MEDIA}`, users: "", readOnly: true, guestOk: true, browseable: true }] };
 export const sambaSessions = { sessions: [{ ip: "10.0.0.10", name: devices[2].name, conns: 2, inBytes: 4.1e9, outBytes: 1.9e10 }, { ip: "10.0.0.11", name: "Apple TV 4K", conns: 1, inBytes: 2.2e7, outBytes: 3.4e10 }] };
 
-const resources = [{ id: "network", label: "网络接口", restore: true }, { id: "firewall", label: "防火墙", restore: true }, { id: "dhcp", label: "DHCP 与本地 DNS", restore: true }, { id: "sqm", label: "SQM 队列", restore: true }];
+const resources = [{ id: "network", label: t("网络接口", "Network interfaces", "Cổng mạng", "ネットワークインターフェース"), restore: true }, { id: "firewall", label: t("防火墙", "Firewall", "Tường lửa", "ファイアウォール"), restore: true }, { id: "dhcp", label: t("DHCP 与本地 DNS", "DHCP & local DNS", "DHCP và DNS cục bộ", "DHCP とローカル DNS"), restore: true }, { id: "sqm", label: t("SQM 队列", "SQM queues", "Hàng đợi SQM", "SQM キュー"), restore: true }];
 export function snapshots(q: URLSearchParams): Record<string, unknown> {
   if (q.get("id")) return { id: q.get("id"), resource: q.get("resource"), restore: true, same: false, lines: [{ op: "@", text: "config queue 'wan'" }, { op: " ", text: "\toption interface 'pppoe-wan'" }, { op: "-", text: "\toption download '900000'" }, { op: "+", text: "\toption download '950000'" }, { op: " ", text: "\toption upload '95000'" }] };
   return { resources, snapshots: [0, 1, 2, 3, 4].map((i) => ({ id: `snap${i}`, ts: T0 - (i + 0.4) * DAY, files: resources.map((r) => ({ id: r.id, bytes: 1800 + 90 * i, hash: rnd(360, i).toString(16).slice(2, 10) })) })) };
@@ -166,7 +166,7 @@ export function radar(window: string | null): Record<string, unknown> {
   const domains = ([["ads.tracker.example", 412], ["telemetry.vendor.example", 288], ["metrics.app.example", 164], ["pixel.shop.example", 73]] as const).map(([domain, hits]) => ({ domain, rule: "RuleSet (reject)", egress: "REJECT", hits, bytes: 0, isProxy: false }));
   return {
     ok: true, window, generatedAt: Date.now(), alertCount: 1, blockedHits: domains.reduce((a, d) => a + d.hits, 0), blockedUnique: domains.length, rawIpCount: 1, identifiedIpCount: 1, unidentifiedIpCount: 0, vendorScanning: false, lastVendorScan: T0,
-    alerts: [{ id: "al0", severity: "medium", kind: "upload", title: t("上传量高于平时", "More upload than usual", "Lượng tải lên cao hơn bình thường"), detail: t("过去一小时上传 3.2 GB，约为平时的 4 倍", "3.2 GB uploaded in the last hour, about 4 times the usual", "Trong giờ qua đã tải lên 3.2 GB, khoảng 4 lần bình thường"), clientIp: "10.0.0.12", clientMac: devices[4].mac, clientName: devices[4].name, metric: "3.2 GB", ratio: 4.1 }],
+    alerts: [{ id: "al0", severity: "medium", kind: "upload", title: t("上传量高于平时", "More upload than usual", "Lượng tải lên cao hơn bình thường", "通常より多いアップロード量"), detail: t("过去一小时上传 3.2 GB，约为平时的 4 倍", "3.2 GB uploaded in the last hour, about 4 times the usual", "Trong giờ qua đã tải lên 3.2 GB, khoảng 4 lần bình thường", "過去 1 時間のアップロードは 3.2 GB で、通常の約 4 倍です"), clientIp: "10.0.0.12", clientMac: devices[4].mac, clientName: devices[4].name, metric: "3.2 GB", ratio: 4.1 }],
     blockedDomains: domains,
     directPublicIps: [{ ip: "198.51.100.40", vendor: "Example CDN", identified: true, proto: "UDP", egress: "DIRECT", isProxy: false, down: 4.1e8, up: 2e7, total: 4.3e8, conns: 12, country: "CN" }],
   };

@@ -9,7 +9,7 @@
 Rules checked by the tests:
 
 - Domains, addresses, device names, node names and disk paths belong in `site.json`, never in the code. Samples and tests use reserved values (`192.0.2.0/24`, `.example`, MACs starting with `02:`).
-- Chinese is the source language of the interface: write `tr("共 {0} 条", n)` and add the English text to `src/i18n/en.ts` and the Vietnamese text to `src/i18n/vi.ts`. New messages of the Go service go into `src/i18n/server-en.ts` and `src/i18n/server-vi.ts`. English speakers can open an issue for help with the Chinese text.
+- Chinese is the source language of the interface: write `tr("共 {0} 条", n)` and add the English, Vietnamese and Japanese texts to `src/i18n/en.ts`, `src/i18n/vi.ts` and `src/i18n/ja.ts`. New messages of the Go service go into `src/i18n/server-en.ts`, `src/i18n/server-vi.ts` and `src/i18n/server-ja.ts`. English speakers can open an issue for help with the Chinese text.
 - Go files stay below 800 lines and functions below 155.
 
 Rules for reviewers and authors:
@@ -46,7 +46,7 @@ Commit titles look like `<emoji> <type>(scope): short description.` The body say
 测试会检查的约定：
 
 - 域名、地址、设备名、节点名和磁盘路径只放在 `site.json`，不写进代码。示例和测试用保留值（`192.0.2.0/24`、`.example`、`02:` 开头的 MAC）。
-- 界面以中文为原文，写成 `tr("共 {0} 条", n)`，英文写进 `src/i18n/en.ts`，越南语写进 `src/i18n/vi.ts`；同一中文有两种意思时用 `原文##说明` 区分。Go 服务新增的提示在 `src/i18n/server-en.ts` 与 `src/i18n/server-vi.ts` 补英文与越南语。
+- 界面以中文为原文，写成 `tr("共 {0} 条", n)`，英文、越南语与日文分别写进 `src/i18n/en.ts`、`src/i18n/vi.ts` 与 `src/i18n/ja.ts`；同一中文有两种意思时用 `原文##说明` 区分。Go 服务新增的提示在 `src/i18n/server-en.ts`、`src/i18n/server-vi.ts` 与 `src/i18n/server-ja.ts` 补齐三种译文。
 - Go 文件不超过 800 行，函数不超过 155 行。
 
 靠人把关的约定：

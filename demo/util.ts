@@ -9,7 +9,8 @@ export const DAY = 24 * HOUR;
 export const demoLang = resolveLang(readLangPreference(), navigator.languages ?? [navigator.language]);
 export const isEn = demoLang === "en";
 export const isVi = demoLang === "vi";
-export const t = (zh: string, en: string, vi: string = en): string => (isVi ? vi : isEn ? en : zh);
+export const isJa = demoLang === "ja";
+export const t = (zh: string, en: string, vi: string = en, ja: string = en): string => (isJa ? ja : isVi ? vi : isEn ? en : zh);
 
 function mix(h: number): number {
   h ^= h >>> 16;

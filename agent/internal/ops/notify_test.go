@@ -228,3 +228,25 @@ func TestGuardianRollbackDatagramFixture(t *testing.T) {
 		t.Fatal("accepted invalid receipt")
 	}
 }
+
+func TestNoticeJapaneseLabels(t *testing.T) {
+	for zh, en := range noticeEnglish {
+		if ja := noticeJapanese[zh]; ja == "" || ja == zh {
+			t.Fatalf("missing Japanese notice label for %q (en %q)", zh, en)
+		}
+	}
+	c := NotifyConfig{Lang: "ja"}
+	if got := c.localized("WAN 断线"); got != "WAN 切断" {
+		t.Fatalf("WAN notice in Japanese = %q", got)
+	}
+	if got := c.localized("未知通知"); got != "未知通知" {
+		t.Fatalf("unknown notice should stay unchanged: %q", got)
+	}
+	n := NewNotifier(filepath.Join(t.TempDir(), "notify.json"))
+	if err := n.Save(NotifyUpdate{Lang: "ja"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := n.config.Load().localized("测试通知"); got != "テスト通知" {
+		t.Fatalf("saved Japanese notice language = %q", got)
+	}
+}

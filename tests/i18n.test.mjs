@@ -4,16 +4,19 @@ import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
-import { activateLang, fillText, localizePayload, resolveLang, tr, trServer } from "../src/i18n/index.ts";
+import { activateLang, fillText, localizePayload, localeTag, resolveLang, tr, trServer } from "../src/i18n/index.ts";
 import { EN } from "../src/i18n/en.ts";
 import { SERVER_EN } from "../src/i18n/server-en.ts";
 import { VI } from "../src/i18n/vi.ts";
 import { SERVER_VI } from "../src/i18n/server-vi.ts";
+import { JA } from "../src/i18n/ja.ts";
+import { SERVER_JA } from "../src/i18n/server-ja.ts";
 import { createServerTranslator, NESTED } from "../src/i18n/server.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const HAN = /[\u4e00-\u9fff]/;
 const CJK = /[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]/;
+const SIMPLIFIED_ONLY = /[网络设连备误败复删认启闭录访权规则选显隐态错线测转输证试语读车电门见页风头脑时长验现]/;
 const walk = (dir, ok) =>
   readdirSync(join(root, dir), { withFileTypes: true }).flatMap((e) =>
     e.isDirectory() ? walk(`${dir}/${e.name}`, ok) : ok(e.name) ? [`${dir}/${e.name}`] : [],
@@ -30,10 +33,10 @@ const DATA_LITERALS = {
   "src/data/ouiDatabase.ts": /./,
   "src/features/proxy/ProxyHelpers.ts": /^直连$/,
   "src/features/policy/zoneRuleText.ts": /^限制$/,
-  "src/features/settings/LanguageSetting.tsx": /^中文$/,
+  "src/features/settings/LanguageSetting.tsx": /^(?:中文|日本語)$/,
 };
 
-test("I18N01: UI text goes through tr() and has English and Vietnamese versions", () => {
+test("I18N01: UI text goes through tr() and has English, Vietnamese and Japanese versions", () => {
   const loose = [];
   const used = new Set();
   for (const file of sources) {
@@ -59,6 +62,8 @@ test("I18N01: UI text goes through tr() and has English and Vietnamese versions"
   assert.deepEqual(Object.keys(EN).filter((key) => !used.has(key)), [], "remove these unused texts from src/i18n/en.ts");
   assert.deepEqual([...used].filter((key) => !Object.hasOwn(VI, key)), [], "add these texts to src/i18n/vi.ts");
   assert.deepEqual(Object.keys(VI).filter((key) => !used.has(key)), [], "remove these unused texts from src/i18n/vi.ts");
+  assert.deepEqual([...used].filter((key) => !Object.hasOwn(JA, key)), [], "add these texts to src/i18n/ja.ts");
+  assert.deepEqual(Object.keys(JA).filter((key) => !used.has(key)), [], "remove these unused texts from src/i18n/ja.ts");
 });
 
 test("I18N02: translations keep their placeholders and contain no Chinese", () => {
@@ -68,6 +73,15 @@ test("I18N02: translations keep their placeholders and contain no Chinese", () =
       assert.doesNotMatch(value, /\u00b7/, key);
       // Search keywords stay bilingual on purpose.
       if (!((dict === EN || dict === VI) && /^[a-z]/.test(value) && HAN.test(value) && /^[a-z]/.test(key))) assert.doesNotMatch(value, CJK, key);
+    }
+  }
+  for (const dict of [JA, SERVER_JA]) {
+    for (const [key, value] of Object.entries(dict)) {
+      assert.equal(slots(value), slots(key), key);
+      assert.doesNotMatch(value, /\u00b7/, key);
+      // Search keywords stay multilingual on purpose.
+      const searchKeywords = dict === JA && /^[a-z]/.test(value) && HAN.test(value) && /^[a-z]/.test(key);
+      if (!searchKeywords) assert.doesNotMatch(value, SIMPLIFIED_ONLY, key);
     }
   }
 });
@@ -81,14 +95,22 @@ const AGENT_ONLY = {
   "agent/routes_monitoring.go": /^(解锁|锁定)$/,
 };
 
-test("I18N03: every message of the agent has English and Vietnamese versions", () => {
+test("I18N03: every message of the agent has English, Vietnamese and Japanese versions", () => {
   const known = Object.keys(SERVER_EN).map((key) => key.replace(/\{\d+\}/g, "\u0000"));
   const knownVi = Object.keys(SERVER_VI).map((key) => key.replace(/\{\d+\}/g, "\u0000"));
+  const knownJa = Object.keys(SERVER_JA).map((key) => key.replace(/\{\d+\}/g, "\u0000"));
   assert.deepEqual(Object.keys(SERVER_VI).sort(), Object.keys(SERVER_EN).sort(), "server-vi.ts keys must match server-en.ts");
+  assert.deepEqual(Object.keys(SERVER_JA).sort(), Object.keys(SERVER_EN).sort(), "server-ja.ts keys must match server-en.ts");
   const missing = [];
   const missingVi = [];
+  const missingJa = [];
   for (const file of walk("agent", (name) => name.endsWith(".go") && !name.endsWith("_test.go"))) {
-    const code = readFileSync(join(root, file), "utf8");
+    let code = readFileSync(join(root, file), "utf8");
+    // Outgoing notice labels are bilingual maps checked by I18N04, not agent messages.
+    if (file === "agent/internal/ops/notify.go") {
+      const start = code.indexOf("var noticeJapanese");
+      code = code.slice(0, start) + code.slice(code.indexOf("\n}\n", start) + 3);
+    }
     for (const [token] of code.matchAll(/\/\/[^\n]*|\/\*[\s\S]*?\*\/|`[^`]*`|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'/g)) {
       if (!/^["`]/.test(token) || !HAN.test(token)) continue;
       const text = token[0] === "`" ? token.slice(1, -1) : JSON.parse(token);
@@ -97,16 +119,19 @@ test("I18N03: every message of the agent has English and Vietnamese versions", (
       const part = shape.replace(/^[，；\s]+|[，；\s]+$/g, "");
       if (!known.some((key) => key === shape || (shape !== text || /^[\s，；]|[\s，；:]$/.test(text) || part.length < 12 ? key.includes(part) : false))) missing.push(`${file} ${text}`);
       if (!knownVi.some((key) => key === shape || (shape !== text || /^[\s，；]|[\s，；:]$/.test(text) || part.length < 12 ? key.includes(part) : false))) missingVi.push(`${file} ${text}`);
+      if (!knownJa.some((key) => key === shape || (shape !== text || /^[\s，；]|[\s，；:]$/.test(text) || part.length < 12 ? key.includes(part) : false))) missingJa.push(`${file} ${text}`);
     }
   }
   assert.deepEqual(missing, [], "add these messages to src/i18n/server-en.ts");
   assert.deepEqual(missingVi, [], "add these messages to src/i18n/server-vi.ts");
+  assert.deepEqual(missingJa, [], "add these messages to src/i18n/server-ja.ts");
 });
 
-test("I18N04: outgoing notices have English and Vietnamese labels", () => {
+test("I18N04: outgoing notices have English, Vietnamese and Japanese labels", () => {
   const notify = readFileSync(join(root, "agent/internal/ops/notify.go"), "utf8");
   const table = notify.slice(notify.indexOf("var noticeEnglish"), notify.indexOf("func (c *NotifyConfig) localized"));
   const tableVi = notify.slice(notify.indexOf("var noticeVietnamese"), notify.indexOf("func (c *NotifyConfig) localized"));
+  const tableJa = notify.slice(notify.indexOf("var noticeJapanese"), notify.indexOf("func (c *NotifyConfig) localized"));
   const labels = new Set();
   for (const file of walk("agent", (name) => name.endsWith(".go") && !name.endsWith("_test.go"))) {
     const code = readFileSync(join(root, file), "utf8");
@@ -115,6 +140,7 @@ test("I18N04: outgoing notices have English and Vietnamese labels", () => {
   assert.ok(labels.size >= 11, "publishers found");
   assert.deepEqual([...labels].filter((text) => !table.includes(`"${text}":`)), []);
   assert.deepEqual([...labels].filter((text) => !tableVi.includes(`"${text}":`)), []);
+  assert.deepEqual([...labels].filter((text) => !tableJa.includes(`"${text}":`)), []);
 });
 
 test("I18N05: nothing translates while loading before the language is set", () => {
@@ -149,6 +175,9 @@ test("I18N06: language choice, plurals and agent messages", () => {
   assert.equal(resolveLang("zh", ["en"]), "zh");
   assert.equal(resolveLang("auto", ["vi-VN", "en"]), "vi");
   assert.equal(resolveLang("vi", ["en"]), "vi");
+  assert.equal(resolveLang("auto", ["ja-JP", "en"]), "ja");
+  assert.equal(resolveLang("auto", ["JA"]), "ja");
+  assert.equal(resolveLang("ja", ["en"]), "ja");
   assert.equal(fillText("{0} {0|item|items}", [1]), "1 item");
   assert.equal(fillText("{0} {0|item|items}", ["1,204"]), "1,204 items");
   assert.equal(tr("已移动 {0} 项至 {1}", 2, "/a{0}"), "已移动 2 项至 /a{0}");
@@ -165,6 +194,25 @@ test("I18N06: language choice, plurals and agent messages", () => {
     // Names and paths are data. Translating them would break lookups and writes.
     const payload = { label: "客厅灯", name: "代理", alias: "无线", path: "/防火墙", entries: [{ name: "出口" }], error: "密码错误", rule: "GatewayDirect (内核直连)", evidence: ["该设备查询 3 次，最近 12:00"] };
     assert.deepEqual(localizePayload(payload), { ...payload, error: "Wrong password", rule: "GatewayDirect (kernel direct)", evidence: ["This device: 3 queries, last 12:00"] });
+  } finally {
+    activateLang("zh");
+  }
+});
+
+test("I18N11: Japanese texts render with Japanese locale and no simplified Chinese left over", () => {
+  activateLang("ja", JA, createServerTranslator(SERVER_JA));
+  try {
+    assert.equal(localeTag(), "ja-JP");
+    assert.equal(tr("网络概览"), JA["网络概览"]);
+    assert.doesNotMatch(tr("网络概览"), SIMPLIFIED_ONLY);
+    assert.equal(tr("已移动 {0} 项至 {1}", 2, "/a"), fillText(JA["已移动 {0} 项至 {1}"], [2, "/a"]));
+    assert.equal(trServer("密码错误"), SERVER_JA["密码错误"]);
+    assert.doesNotMatch(trServer("SQM 队列变更，已手动还原"), SIMPLIFIED_ONLY);
+    const payload = { label: "客厅灯", error: "密码错误", rule: "GatewayDirect (内核直连)" };
+    const out = localizePayload(payload);
+    assert.equal(out.label, "客厅灯");
+    assert.doesNotMatch(out.error, SIMPLIFIED_ONLY);
+    assert.doesNotMatch(out.rule, SIMPLIFIED_ONLY);
   } finally {
     activateLang("zh");
   }

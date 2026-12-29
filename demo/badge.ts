@@ -1,4 +1,4 @@
-import { isEn, isVi, t } from "./util.ts";
+import { isEn, isJa, isVi, t } from "./util.ts";
 
 const REPO = "https://github.com/imetn/homelab-os";
 const CSS = `
@@ -37,16 +37,16 @@ export function showBadge(): void {
   const bar = document.createElement("div");
   bar.className = "hl-demo";
   const label = document.createElement("span");
-  label.textContent = t("演示数据", "Demo data", "Dữ liệu demo");
+  label.textContent = t("演示数据", "Demo data", "Dữ liệu demo", "デモデータ");
   const link = document.createElement("a");
-  link.href = isVi ? `${REPO}/blob/main/README.vi.md` : isEn ? `${REPO}/blob/main/README.en.md` : REPO;
+  link.href = isVi ? `${REPO}/blob/main/README.vi.md` : isEn || isJa ? `${REPO}/blob/main/README.en.md` : REPO;
   link.target = "_blank";
   link.rel = "noopener";
   link.textContent = "GitHub";
   const close = document.createElement("button");
   close.type = "button";
   close.textContent = "×";
-  close.setAttribute("aria-label", t("关闭提示", "Dismiss", "Đóng thông báo"));
+  close.setAttribute("aria-label", t("关闭提示", "Dismiss", "Đóng thông báo", "閉じる"));
   close.onclick = () => bar.remove();
   bar.append(label, document.createElement("i"), link, close);
   document.body.append(bar);
