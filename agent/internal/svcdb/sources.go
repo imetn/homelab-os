@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -283,6 +284,11 @@ func (c *Classifier) startAutoSyncLoop() {
 	stop := make(chan struct{})
 	c.stopCh = stop
 	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				log.Printf("svcdb: auto-sync panic recovered: %v", r)
+			}
+		}()
 		// Initial delayed check 30s after startup so boot stays fast.
 		timer := time.NewTimer(30 * time.Second)
 		defer timer.Stop()

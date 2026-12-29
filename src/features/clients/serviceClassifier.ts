@@ -184,7 +184,7 @@ const SERVICE_RULES: ServiceRule[] = [
   },
   {
     id: "netflix",
-    name: "Netflix / 海外流媒体",
+    name: tr("Netflix / 海外流媒体"),
     category: tr("视频与流媒体"),
     iconHost: "netflix.com",
     re: /(^|\.)(netflix|nflxvideo|nflximg|nflxso|nflxext|disneyplus|bamgrid|hbomax|max)\.(com|net)$/i,
@@ -205,7 +205,7 @@ const SERVICE_RULES: ServiceRule[] = [
   },
   {
     id: "emby-plex",
-    name: "Emby / Plex / 影视元数据",
+    name: tr("Emby / Plex / 影视元数据"),
     category: tr("视频与流媒体"),
     iconHost: "emby.media",
     re: /(^|\.)(emby\.media|mb3admin\.com|plex\.tv|tmdb\.org|themoviedb\.org|thetvdb\.com|fanart\.tv|trakt\.tv|bgm\.tv|douban\.com|doubanio\.com|prowlarr\.com)$/i,
@@ -288,7 +288,7 @@ const SERVICE_RULES: ServiceRule[] = [
   // Google 办公细分
   {
     id: "google-workspace",
-    name: "Gmail / Google 办公",
+    name: tr("Gmail / Google 办公"),
     category: tr("云服务与办公"),
     iconHost: "google.com",
     re: /(^|\.)(mail|inbox|calendar|chat|docs|drive|meet|sheets|slides)\.google\.com$/i,
@@ -636,7 +636,7 @@ const SERVICE_RULES: ServiceRule[] = [
   },
   {
     id: "npm-vercel",
-    name: "npm / Vercel / 开发工具",
+    name: tr("npm / Vercel / 开发工具"),
     category: tr("开发与代码"),
     iconHost: "vercel.com",
     re: /(^|\.)(npmjs|yarnpkg|vercel|vercel-insights|vercel-dns|jsdelivr|sentry|split|termius|hapigo|getarcane)\.(org|com|net|app|sh|io)$/i,

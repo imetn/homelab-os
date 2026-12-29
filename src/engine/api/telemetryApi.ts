@@ -468,7 +468,8 @@ export async function fetchServiceRules(): Promise<ServiceRulesResponse | null> 
     const resp = await httpRaw("/api/v1/service-rules", { cache: "no-store" });
     if (!resp.ok) return null;
     return (await resp.json()) as ServiceRulesResponse;
-  } catch {
+  } catch (err) {
+    warnNonAbort("fetchServiceRules", err);
     return null;
   }
 }
@@ -482,7 +483,8 @@ export async function saveServiceSources(cfg: ServiceSourceConfig): Promise<Serv
     });
     if (!resp.ok) return null;
     return (await resp.json()) as ServiceRulesResponse;
-  } catch {
+  } catch (err) {
+    warnNonAbort("saveServiceSources", err);
     return null;
   }
 }
@@ -497,7 +499,8 @@ export async function syncServiceSources(): Promise<ServiceRulesResponse | null>
     });
     if (!resp.ok) return null;
     return (await resp.json()) as ServiceRulesResponse;
-  } catch {
+  } catch (err) {
+    warnNonAbort("syncServiceSources", err);
     return null;
   }
 }
@@ -517,7 +520,8 @@ export async function saveServiceOverride(req: {
       body: JSON.stringify(req),
     });
     return resp.ok;
-  } catch {
+  } catch (err) {
+    warnNonAbort("saveServiceOverride", err);
     return false;
   }
 }

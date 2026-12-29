@@ -9,20 +9,22 @@ import {
   type ServiceOverrideRule,
 } from "../../engine/api/telemetryApi";
 
-const PRESETS = [
-  {
-    id: "metacubex",
-    label: "MetaCubeX 官方",
-    geositeUrl: "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat",
-    asnUrl: "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/GeoLite2-ASN.mmdb",
-  },
-  {
-    id: "ghproxy",
-    label: "gh-proxy 镜像加速",
-    geositeUrl: "https://gh-proxy.org/https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat",
-    asnUrl: "https://gh-proxy.org/https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/GeoLite2-ASN.mmdb",
-  },
-];
+function getPresets() {
+  return [
+    {
+      id: "metacubex",
+      label: tr("MetaCubeX 官方"),
+      geositeUrl: "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat",
+      asnUrl: "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/GeoLite2-ASN.mmdb",
+    },
+    {
+      id: "ghproxy",
+      label: tr("gh-proxy 镜像加速"),
+      geositeUrl: "https://gh-proxy.org/https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat",
+      asnUrl: "https://gh-proxy.org/https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/GeoLite2-ASN.mmdb",
+    },
+  ];
+}
 
 function fmtIsoShort(iso?: string): string {
   if (!iso) return "—";
@@ -33,10 +35,11 @@ function fmtIsoShort(iso?: string): string {
 }
 
 export function ServiceRulesPanel() {
+  const presets = getPresets();
   const [status, setStatus] = useState<ServiceClassifierStatus | null>(null);
   const [overrides, setOverrides] = useState<ServiceOverrideRule[]>([]);
-  const [geositeUrl, setGeositeUrl] = useState(PRESETS[0].geositeUrl);
-  const [asnUrl, setAsnUrl] = useState(PRESETS[0].asnUrl);
+  const [geositeUrl, setGeositeUrl] = useState(presets[0].geositeUrl);
+  const [asnUrl, setAsnUrl] = useState(presets[0].asnUrl);
   const [autoUpdateHours, setAutoUpdateHours] = useState(168);
   const [saving, setSaving] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -87,11 +90,14 @@ export function ServiceRulesPanel() {
       if (res.sync?.asnOk) okParts.push("ASN");
       else if (res.sync?.asnError) errParts.push(`ASN(${res.sync.asnError})`);
       if (errParts.length === 0) {
-        setMsg({ ok: true, text: tr("规则库更新成功：{0}", okParts.join(" + ") || "完成") });
+        setMsg({ ok: true, text: tr("规则库更新成功：{0}", okParts.join(" + ") || tr("完成")) });
       } else {
         setMsg({
           ok: okParts.length > 0,
-          text: `${okParts.length > 0 ? `成功: ${okParts.join("+")} · ` : ""}失败: ${errParts.join("; ")}`,
+          text:
+            okParts.length > 0
+              ? tr("成功: {0} · 失败: {1}", okParts.join("+"), errParts.join("; "))
+              : tr("失败: {0}", errParts.join("; ")),
         });
       }
     } else {
@@ -112,7 +118,7 @@ export function ServiceRulesPanel() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="u5-sec-title">{tr("服务归类规则源（GeoSite / ASN）")}</span>
         <div className="flex flex-wrap items-center gap-1.5">
-          {PRESETS.map((p) => (
+          {presets.map((p) => (
             <button
               key={p.id}
               type="button"
@@ -122,7 +128,7 @@ export function ServiceRulesPanel() {
               }}
               className="cursor-pointer rounded-full border border-[var(--u5-border)] bg-[var(--u5-subtle)] px-2.5 py-0.5 text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-2)] transition hover:border-[var(--u5-blue)]/50 hover:text-[var(--u5-blue)]"
             >
-              {tr(p.label)}
+              {p.label}
             </button>
           ))}
         </div>
@@ -166,7 +172,7 @@ export function ServiceRulesPanel() {
       {/* Subscription URL Form */}
       <div className="flex flex-col gap-3 text-[length:var(--u5-fs-sm)]">
         <label className="flex flex-col gap-1">
-          <span className="text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">GeoSite.dat 订阅源 URL</span>
+          <span className="text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">{tr("GeoSite.dat 订阅源 URL")}</span>
           <input
             type="url"
             value={geositeUrl}
@@ -176,7 +182,7 @@ export function ServiceRulesPanel() {
         </label>
 
         <label className="flex flex-col gap-1">
-          <span className="text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">ASN.mmdb 订阅源 URL</span>
+          <span className="text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">{tr("ASN.mmdb 订阅源 URL")}</span>
           <input
             type="url"
             value={asnUrl}
