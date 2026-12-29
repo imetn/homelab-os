@@ -250,3 +250,17 @@ func TestProxyExitFlagAndBackfillAttribution(t *testing.T) {
 		t.Fatalf("expected topDomain country=US, got %+v", topDomains)
 	}
 }
+
+func TestInferDomainCountryCIDRPrefix(t *testing.T) {
+	r := &countryResolver{
+		lookup: func(ip netip.Addr) string {
+			if ip == netip.MustParseAddr("203.0.113.0") {
+				return "JP"
+			}
+			return ""
+		},
+	}
+	if got := inferDomainCountry("203.0.113.0/24", "", r); got != "JP" {
+		t.Fatalf("inferDomainCountry(/24) = %q, want JP", got)
+	}
+}
