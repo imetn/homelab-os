@@ -328,38 +328,80 @@ async function executeLanSpeedTest(
     const ulStart = performance.now();
     let ulBytes = 0;
     let ulOkCount = 0;
+    let ulLastCompletedAt = ulStart;
+    let ulTruncated = false;
     let ulLastError: string | null = null;
     const payload = new Uint8Array(2 * 1024 * 1024);
     const ulPoints: SpeedSample[] = [];
     const takeUploadSample = createRateSampler(ulStart);
-    while (!ctrl.signal.aborted && performance.now() - ulStart < UL_BUDGET_MS) {
-      const remainingMs = UL_BUDGET_MS - (performance.now() - ulStart);
-      const reqTimeoutMs = Math.max(2_000, Math.min(15_000, Math.ceil(remainingMs) + 2_000));
-      try {
-        const res = await httpRaw(`/api/v1/lan-speed/up?t=${Date.now()}`, {
-          method: "POST",
-          body: payload,
-          signal: ctrl.signal,
-          timeoutMs: reqTimeoutMs,
-        });
-        if (!res.ok) {
-          ulLastError = tr("内网上传测速失败 (HTTP {0})", res.status);
+    const ulAbort = new AbortController();
+    const onUlAbort = () => ulAbort.abort();
+    ctrl.signal.addEventListener("abort", onUlAbort, { once: true });
+    const ulTimer = window.setTimeout(() => {
+      if (ulOkCount > 0) {
+        ulTruncated = true;
+        ulAbort.abort();
+      }
+    }, UL_BUDGET_MS + 800);
+    let lastSampledBytes = 0;
+    const ulSampleId = window.setInterval(() => {
+      if (ctrl.signal.aborted || ulAbort.signal.aborted) return;
+      const deltaBytes = ulBytes - lastSampledBytes;
+      if (deltaBytes <= 0) return;
+      lastSampledBytes = ulBytes;
+      const sample = takeUploadSample(performance.now(), deltaBytes);
+      if (!sample) return;
+      ulPoints.push(sample);
+      const upSamples = [...ulPoints];
+      setLive((prev) => ({ ...prev, up: rollingAverageMbps(upSamples) ?? sample.mbps, upSamples }));
+    }, 200);
+
+    const ulWorker = async (idx: number) => {
+      while (!ctrl.signal.aborted && !ulAbort.signal.aborted && performance.now() - ulStart < UL_BUDGET_MS) {
+        const remainingMs = UL_BUDGET_MS - (performance.now() - ulStart);
+        const reqTimeoutMs = Math.max(1_500, Math.min(8_000, Math.ceil(remainingMs) + 1_500));
+        try {
+          const res = await httpRaw(`/api/v1/lan-speed/up?w=${idx}&t=${Date.now()}`, {
+            method: "POST",
+            body: payload,
+            signal: ulAbort.signal,
+            timeoutMs: reqTimeoutMs,
+          });
+          if (!res.ok) {
+            ulLastError = tr("内网上传测速失败 (HTTP {0})", res.status);
+            break;
+          }
+          ulOkCount += 1;
+          ulBytes += payload.byteLength;
+          ulLastCompletedAt = performance.now();
+          if (ulLastCompletedAt - ulStart >= UL_BUDGET_MS + 800) {
+            ulTruncated = true;
+            ulAbort.abort();
+            break;
+          }
+        } catch (err) {
+          if (ctrl.signal.aborted || ulAbort.signal.aborted) return;
+          ulLastError = err instanceof Error ? err.message : tr("内网上传测速失败");
           break;
         }
-        ulOkCount += 1;
-        ulBytes += payload.byteLength;
-        const sample = takeUploadSample(performance.now(), payload.byteLength);
-        if (!sample) continue;
-        ulPoints.push(sample);
-        const upSamples = [...ulPoints];
-        setLive((prev) => ({ ...prev, up: rollingAverageMbps(upSamples) ?? sample.mbps, upSamples }));
-      } catch (err) {
-        if (ctrl.signal.aborted) return;
-        ulLastError = err instanceof Error ? err.message : tr("内网上传测速失败");
-        break;
       }
+    };
+
+    try {
+      await Promise.all([ulWorker(0), ulWorker(1), ulWorker(2)]);
+    } finally {
+      window.clearInterval(ulSampleId);
+      window.clearTimeout(ulTimer);
+      ctrl.signal.removeEventListener("abort", onUlAbort);
     }
     if (ctrl.signal.aborted) return;
+    const ulEnd = ulTruncated ? ulLastCompletedAt : performance.now();
+    if (ulBytes > lastSampledBytes) {
+      const sample = takeUploadSample(ulEnd, ulBytes - lastSampledBytes);
+      if (sample) {
+        ulPoints.push(sample);
+      }
+    }
 
     const ulSucceeded = ulOkCount > 0 && ulBytes > 0;
     if (!dlSucceeded && !ulSucceeded) {
@@ -370,13 +412,18 @@ async function executeLanSpeedTest(
     }
 
     const finalUp = ulSucceeded
-      ? +((ulBytes * 8) / 1e6 / Math.max(0.2, (performance.now() - ulStart) / 1000)).toFixed(1)
+      ? +((ulBytes * 8) / 1e6 / Math.max(0.2, (ulEnd - ulStart) / 1000)).toFixed(1)
       : null;
     if (!dlSucceeded || !ulSucceeded) {
       const partialReason = !dlSucceeded
         ? dlLastError || tr("内网下载测速失败")
         : ulLastError || tr("内网上传测速失败");
-      setLive((prev) => ({ ...prev, down: dlSucceeded ? finalDown : null, up: ulSucceeded ? finalUp : null }));
+      setLive((prev) => ({
+        ...prev,
+        down: dlSucceeded ? finalDown : null,
+        up: ulSucceeded ? finalUp : null,
+        upSamples: ulSucceeded ? [...ulPoints] : prev.upSamples,
+      }));
       setRunState({
         stage: "done",
         running: false,
@@ -386,14 +433,15 @@ async function executeLanSpeedTest(
       return;
     }
 
-    setLive((prev) => ({ ...prev, down: finalDown, up: finalUp }));
+    setLive((prev) => ({ ...prev, down: finalDown, up: finalUp, upSamples: [...ulPoints] }));
     setRunState((prev) => ({ ...prev, stage: "done", phaseText: tr("已完成"), errorMsg: null }));
     const saved = await addSpeedHistory({
       type: "lan",
       downMbps: finalDown,
       upMbps: finalUp,
-      // The browser cannot tell how much of a failed chunk was sent.
-      ...(dlLastError || ulLastError ? {} : { downBytes: dlBytes, upBytes: ulBytes }),
+      // The browser cannot tell how much of a failed or truncated chunk was sent.
+      ...(dlLastError ? {} : { downBytes: dlBytes }),
+      ...(ulLastError || ulTruncated ? {} : { upBytes: ulBytes }),
       latencyMs: avgPing,
       jitterMs: jitter,
       target: tr("内网直连"),
