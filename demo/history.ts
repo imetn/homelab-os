@@ -39,7 +39,7 @@ for (let day = 0; day < 90; day++) {
     if (r < 0.4) audit(ts, "operation", "notice", [t("调整风扇控制策略", "Fan control changed", "Đã điều chỉnh chính sách điều khiển quạt", "ファン制御ポリシーを調整"), t("提交 SQM 带宽队列变更", "SQM bandwidth changed", "Đã gửi thay đổi hàng đợi băng thông SQM", "SQM 帯域キューを変更"), t("修改设备别名", "Device renamed", "Đã sửa bí danh thiết bị", "デバイスのエイリアスを変更"), t("刷新代理规则集 12/12", "Proxy rule sets refreshed 12/12", "Đã làm mới bộ quy tắc proxy 12/12", "プロキシルールセットを更新 12/12")][i % 4]);
     else if (r < 0.65) audit(ts, "autopilot", "notice", t(`自动切换 ${i % 2 ? dev : video}`, `${i % 2 ? dev : video} switched automatically`, `Tự động chuyển ${i % 2 ? dev : video}`, `${i % 2 ? dev : video} を自動切り替え`), { from: node1, to: node2, reason: t("节点连续超时", "Node timed out repeatedly", "Node liên tục quá thời gian chờ", "ノードが繰り返しタイムアウト") });
     else if (r < 0.88) { const name = ["jellyfin", "immich-server", "caddy"][i % 3]; audit(ts, "container", "info", t(`容器 ${name} 开始运行`, `Container ${name} started`, `Container ${name} bắt đầu chạy`, `コンテナ ${name} が起動しました`)); }
-    else audit(ts, "wan", "notice", i % 2 ? t("PPPoE 重拨", "PPPoE redial", "PPPoE quay số lại", "PPPoE 再ダイヤル") : t("IPv6 前缀变化", "IPv6 prefix changed", "Tiền tố IPv6 đã thay đổi", "IPv6 プレフィックス変更"));
+    else audit(ts, "wan", "notice", i % 2 ? t("PPPoE 重拨", "PPPoE redial", "PPPoE quay số lại", "PPPoE 再接続") : t("IPv6 前缀变化", "IPv6 prefix changed", "Tiền tố IPv6 đã thay đổi", "IPv6 プレフィックス変更"));
   }
 }
 
