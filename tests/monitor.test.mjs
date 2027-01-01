@@ -60,6 +60,9 @@ test('normal telemetry tails extend a long series once, clear on reset and cap t
   const merged = mergeRates(first, recent);
   assert.deepEqual(merged,series.slice(2));
   assert.deepEqual(mergeRates(merged,recent),merged);
+  // A stale tail that overlaps but ends earlier must not roll the series back.
+  assert.equal(mergeRates(merged,recent.slice(0,30)),merged);
+  assert.equal(mergeRates([{at:0,up:1,down:1},{at:2000,up:1,down:1}],[{at:0,up:1,down:1}]).length,2);
   assert.deepEqual(mergeRates(merged,[]),[]);
   assert.deepEqual(mergeRates(merged,[{at:3000000,up:0,down:0}]),[{at:3000000,up:0,down:0}]);
 });

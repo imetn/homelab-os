@@ -102,6 +102,12 @@ export function mergeRates(previous: RateSample[], incoming: RateSample[] = []) 
   if (valid.length === 0) return previous.length === 0 ? previous : [];
 
   const overlap = previous.findIndex((p) => p.at === valid[0].at);
+  // A tail that overlaps the held series but ends before it is a stale
+  // response landing late, not a reset. Keeping the held series stops the
+  // chart rolling back and losing its newest samples.
+  if (overlap >= 0 && valid[valid.length - 1].at < previous[previous.length - 1].at) {
+    return previous;
+  }
   if (overlap <= 0) {
     const next = valid.slice(-rateCapacity);
     if (
