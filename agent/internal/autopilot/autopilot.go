@@ -230,6 +230,7 @@ type Deps struct {
 	PublishTelemetry    func()
 	OnEvent             func(DecisionEvent) // must not block; called with e.mu held
 	Prober              Prober
+	Now                 func() time.Time
 	SpeedTestGroup      string // reserved for manual speed tests, never touched
 }
 
@@ -304,14 +305,18 @@ func New(dataDir string, topology config.AutopilotConfig, deps Deps) *Engine {
 		log.Printf("autopilot disabled: %v", err)
 		topology = config.AutopilotConfig{}
 	}
-	now := time.Now()
+	nowFn := deps.Now
+	if nowFn == nil {
+		nowFn = time.Now
+	}
+	now := nowFn()
 	e := &Engine{
 		dataDir:       dataDir,
 		path:          filepath.Join(dataDir, "autopilot.json"),
 		hosts:         topology.Hosts,
 		lanes:         topology.Lanes,
 		deps:          deps,
-		nowFn:         time.Now,
+		nowFn:         nowFn,
 		mode:          ModeDryRun,
 		monthKey:      now.In(cstZone).Format("2006-01"),
 		hostStates:    make(map[string]*HostState, 4),

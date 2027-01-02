@@ -662,8 +662,12 @@ func TestStateControlAPIsAndPersistence(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "autopilot.json"), seed, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	e := New(dir, testTopology(t), Deps{})
-	e.nowFn = func() time.Time { return now }
+	nextMonth := New(dir, testTopology(t), Deps{Now: func() time.Time { return now.AddDate(0, 1, 0) }})
+	if nextMonth.mode != ModeActive || !nextMonth.laneStates["core"].Locked || !nextMonth.hostStates["us2"].ManualProtocolOverride || nextMonth.hostStates["us1"].MonthlyBytes != 0 || len(nextMonth.events) != maxLogEntries {
+		t.Fatalf("month rollover state mismatch: mode=%s coreLock=%v us2Ov=%v us1Bytes=%d events=%d", nextMonth.mode, nextMonth.laneStates["core"].Locked, nextMonth.hostStates["us2"].ManualProtocolOverride, nextMonth.hostStates["us1"].MonthlyBytes, len(nextMonth.events))
+	}
+
+	e := New(dir, testTopology(t), Deps{Now: func() time.Time { return now }})
 	if e.mode != ModeActive || !e.laneStates["core"].Locked || !e.hostStates["us2"].ManualProtocolOverride || e.hostStates["us1"].MonthlyBytes != 1048576 || len(e.events) != maxLogEntries {
 		t.Fatalf("loadPersisted state mismatch: mode=%s coreLock=%v us2Ov=%v us1Bytes=%d events=%d", e.mode, e.laneStates["core"].Locked, e.hostStates["us2"].ManualProtocolOverride, e.hostStates["us1"].MonthlyBytes, len(e.events))
 	}
