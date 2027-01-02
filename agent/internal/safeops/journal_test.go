@@ -172,3 +172,68 @@ func TestPersistentRecoveryLimit(t *testing.T) {
 		t.Fatal("lost original")
 	}
 }
+
+func TestApplyCleansPendingWhenLiveFileUnchanged(t *testing.T) {
+	t.Run("drift_before_replace", func(t *testing.T) {
+		s, f, now := fixture(t)
+		once := false
+		s.Elapsed = func() time.Duration {
+			if !once {
+				once = true
+				if err := os.WriteFile(f, []byte("external"), 0o600); err != nil {
+					t.Errorf("inject external write: %v", err)
+				}
+			}
+			return *now
+		}
+		id, err := s.Apply(Service{Name: "dhcp"}, []byte("original"), []byte("candidate"))
+		if !errors.Is(err, ErrDrift) || id != "" {
+			t.Fatalf("Apply() = (%q, %v), want (\"\", ErrDrift)", id, err)
+		}
+		if s.HasPending() {
+			t.Fatal("expected pending journal to be cleared on pre-replace drift")
+		}
+		if got, rerr := os.ReadFile(f); rerr != nil || string(got) != "external" {
+			t.Fatalf("live file = (%q, %v), want \"external\"", got, rerr)
+		}
+		if _, err := s.Apply(Service{Name: "dhcp"}, []byte("external"), []byte("next")); err != nil {
+			t.Fatalf("follow-up Apply failed: %v", err)
+		}
+	})
+
+	t.Run("replace_error_before_rename", func(t *testing.T) {
+		if os.Geteuid() == 0 {
+			t.Skip("root ignores read-only directory mode")
+		}
+		s, f, _ := fixture(t)
+		cfgDir := filepath.Dir(f)
+		// Keep recovery journal in a separate writable directory so only live Replace fails.
+		s.Dir = t.TempDir()
+		if err := os.Chmod(cfgDir, 0o500); err != nil {
+			t.Fatal(err)
+		}
+		restored := false
+		defer func() {
+			if !restored {
+				_ = os.Chmod(cfgDir, 0o700)
+			}
+		}()
+		id, err := s.Apply(Service{Name: "dhcp"}, []byte("original"), []byte("candidate"))
+		if err == nil || id != "" {
+			t.Fatalf("Apply() = (%q, %v), want (\"\", error)", id, err)
+		}
+		if s.HasPending() {
+			t.Fatal("expected pending journal to be cleared when Replace failed before rename")
+		}
+		if got, rerr := os.ReadFile(f); rerr != nil || string(got) != "original" {
+			t.Fatalf("live file = (%q, %v), want \"original\"", got, rerr)
+		}
+		if err := os.Chmod(cfgDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		restored = true
+		if _, err := s.Apply(Service{Name: "dhcp"}, []byte("original"), []byte("next")); err != nil {
+			t.Fatalf("follow-up Apply failed: %v", err)
+		}
+	})
+}
