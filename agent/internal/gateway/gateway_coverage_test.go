@@ -152,6 +152,50 @@ table inet fw4 {
 		t.Fatal("garbage ruleset should have known=false")
 	}
 
+	// Verified iifname @set matches are unrestricted unless paired with extra guards.
+	setRuleset := `
+table inet fw4 {
+	set wan_ifs {
+		elements = { "pppoe-wan", "eth0" }
+	}
+	chain dstnat {
+		type nat hook prerouting priority dstnat; policy accept;
+		iifname @wan_ifs meta l4proto { tcp, udp } th dport 8443 counter dnat ip to 192.0.2.20:443
+		iifname @wan_ifs jump dstnat_wan
+		iifname @wan_ifs ip saddr 198.51.100.0/24 jump dstnat_restricted
+	}
+	chain dstnat_wan {
+		udp dport 51820 dnat ip to 192.0.2.25:51820
+	}
+	chain dstnat_restricted {
+		tcp dport 2222 dnat ip to 192.0.2.26:22
+	}
+}
+`
+	kSet, knownSet := KernelExposure([]byte(setRuleset), "pppoe-wan")
+	if !knownSet {
+		t.Fatalf("expected known=true for verified @wan_ifs set, got false")
+	}
+	staticCfg := []ExposureEntry{
+		{Kind: "dnat", Source: "static", Family: "ipv4", Protocol: "tcp", ExternalPort: "8443", Target: "192.0.2.20", InternalPort: "443"},
+		{Kind: "dnat", Source: "static", Family: "ipv4", Protocol: "udp", ExternalPort: "8443", Target: "192.0.2.20", InternalPort: "443"},
+		{Kind: "dnat", Source: "static", Family: "ipv4", Protocol: "udp", ExternalPort: "51820", Target: "192.0.2.25", InternalPort: "51820"},
+		{Kind: "dnat", Source: "static", Family: "ipv4", Protocol: "tcp", ExternalPort: "2222", Target: "192.0.2.26", InternalPort: "22"},
+	}
+	mergedSet := MergeExposure(staticCfg, kSet, map[string]bool{"static": true, "upnp": true, "kernel": true})
+	wantConsistency := map[string]string{
+		"tcp/8443":  "match",
+		"udp/8443":  "match",
+		"udp/51820": "match",
+		"tcp/2222":  "unknown",
+	}
+	for _, e := range mergedSet.Entries {
+		k := e.Protocol + "/" + e.ExternalPort
+		if want, ok := wantConsistency[k]; ok && e.Consistency != want {
+			t.Errorf("%s Consistency = %q, want %q (entry=%+v)", k, e.Consistency, want, e)
+		}
+	}
+
 	// CollectExposure with ClientMaps enrichment
 	var mu sync.Mutex
 	ipToName := map[string]string{"192.0.2.20": "MediaBox"}

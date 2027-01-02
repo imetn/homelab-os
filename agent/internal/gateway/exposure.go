@@ -248,6 +248,7 @@ func KernelEntry(line, hook, family string) (r ExposureEntry, ok bool) {
 	}
 	rest = nftCounter.ReplaceAllString(rest, "")
 	rest = nftIIF.ReplaceAllString(rest, "")
+	rest = nftIIFSet.ReplaceAllString(rest, "")
 	r.restricted = r.restricted || strings.TrimSpace(rest) != ""
 	return r, true
 }
@@ -374,7 +375,10 @@ func KernelExposure(data []byte, wanDevice string) ([]ExposureEntry, bool) {
 			}
 			if m := nftJump.FindStringSubmatch(line); m != nil {
 				if next := chains[v.c.family+"/"+v.c.table+"/"+m[1]]; next != nil {
-					guard := strings.TrimSpace(nftCounter.ReplaceAllString(nftIIF.ReplaceAllString(line[:strings.Index(line, m[0])], ""), ""))
+					guard := line[:strings.Index(line, m[0])]
+					guard = nftIIF.ReplaceAllString(guard, "")
+					guard = nftIIFSet.ReplaceAllString(guard, "")
+					guard = strings.TrimSpace(nftCounter.ReplaceAllString(guard, ""))
 					queue = append(queue, visit{next, v.hook, v.restricted || guard != ""})
 				}
 			}
