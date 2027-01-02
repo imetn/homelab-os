@@ -329,11 +329,21 @@ func TestSnapshotsRedactDiffAndRestore(t *testing.T) {
 		`acme_dns cloudflare cf_secret_key`,
 		`psk mywifi`,
 		`{"uuid":"abc-123","other":"ok"}`,
+		`{"password": "my secret pass", "ok": "visible"}`,
+		`{token: 'space token val', port: 80}`,
+		`basic_auth /admin/* { # admin panel`,
+		`  admin $2a$14$commentedhash`,
+		`}`,
 	}, "\n")
 	redacted := string(RedactConfig([]byte(secretSample)))
-	for _, leaked := range []string{"supersecret", "tok123", "user:pass", "$2a$14$hash", "cf_secret_key", "mywifi", "abc-123"} {
+	for _, leaked := range []string{"supersecret", "tok123", "user:pass", "$2a$14$hash", "cf_secret_key", "mywifi", "abc-123", "my secret", "secret pass", "space token", "token val", "$2a$14$commentedhash"} {
 		if strings.Contains(redacted, leaked) {
 			t.Errorf("RedactConfig leaked %q in:\n%s", leaked, redacted)
+		}
+	}
+	for _, kept := range []string{`"ok": "visible"`, `port: 80`} {
+		if !strings.Contains(redacted, kept) {
+			t.Errorf("RedactConfig dropped non-secret %q in:\n%s", kept, redacted)
 		}
 	}
 
