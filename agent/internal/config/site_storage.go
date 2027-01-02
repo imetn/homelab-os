@@ -207,8 +207,12 @@ func BlockBaseName(devPath string) string {
 	if name == "" {
 		return ""
 	}
-	if strings.HasPrefix(name, "nvme") || strings.HasPrefix(name, "mmcblk") || strings.HasPrefix(name, "loop") {
-		if p := strings.LastIndexByte(name, 'p'); p > 0 && p < len(name)-1 && allDigits(name[p+1:]) {
+	if strings.HasPrefix(name, "dm-") || strings.HasPrefix(name, "zram") || strings.HasPrefix(name, "ram") {
+		return name
+	}
+	if strings.HasPrefix(name, "nvme") || strings.HasPrefix(name, "mmcblk") ||
+		strings.HasPrefix(name, "loop") || strings.HasPrefix(name, "md") || strings.HasPrefix(name, "nbd") {
+		if p := strings.LastIndexByte(name, 'p'); p > 0 && name[p-1] >= '0' && name[p-1] <= '9' && p < len(name)-1 && allDigits(name[p+1:]) {
 			return name[:p]
 		}
 		return name
