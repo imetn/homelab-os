@@ -148,3 +148,22 @@ func TestStoreChangeRollbackAndRebuild(t *testing.T) {
 		t.Fatalf("hosts not rebuilt: %q", exec.hosts[store.HostsPath])
 	}
 }
+
+func TestParseHostsSkipsInvalidLinesAndCanonicalizesIPs(t *testing.T) {
+	raw := strings.Join([]string{
+		"not-an-ip bad.example.test",
+		"::ffff:192.0.2.10 mapped.example.test",
+		"fe80::1%eth0 zoned.example.test",
+		"192.0.2.10 # comment only",
+		"192.0.2.11 ok.example.test # trailing note",
+		"2001:0db8:0000:0000::0025 ok.example.test",
+	}, "\n")
+	parsed := ParseHosts([]byte(raw))
+	if len(parsed) != 1 {
+		t.Fatalf("ParseHosts len = %d, want 1 (%+v)", len(parsed), parsed)
+	}
+	want := DNSRewrite{Domain: "ok.example.test", A: "192.0.2.11", AAAA: "2001:db8::25"}
+	if parsed[0] != want {
+		t.Fatalf("ParseHosts[0] = %+v, want %+v", parsed[0], want)
+	}
+}
