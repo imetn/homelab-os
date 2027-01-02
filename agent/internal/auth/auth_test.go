@@ -814,3 +814,16 @@ func TestTailscaleWhitelistAndSplitSessionTTL(t *testing.T) {
 		t.Fatalf("new auth.json fields were not preserved: %+v", afterCfg)
 	}
 }
+
+func TestAuthMultiXFFHeaderCannotSpoofWhitelist(t *testing.T) {
+	_, h, _, proxySecret := newTestAuthHandler(t, true)
+
+	req := makeProxiedReq(http.MethodGet, "https://console.example/api/v1/protected", "192.0.2.130", proxySecret, nil, "https")
+	req.Header.Add("X-Forwarded-For", "192.0.2.188")
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("spoofed first X-Forwarded-For line bypassed whitelist auth: got %d, want 401", rec.Code)
+	}
+}

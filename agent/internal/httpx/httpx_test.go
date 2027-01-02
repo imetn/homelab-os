@@ -102,6 +102,35 @@ func TestClientIPAndDirectPeerIP(t *testing.T) {
 		t.Fatalf("direct loopback ClientIPHop=(%q, %v), want (::1, true)", ipStr, directLoopback)
 	}
 
+	// Loopback proxy uses rightmost valid IP across multiple X-Forwarded-For header lines.
+	reqMulti := httptest.NewRequest(http.MethodGet, "/", nil)
+	reqMulti.RemoteAddr = "127.0.0.1:12345"
+	reqMulti.Header.Add("X-Forwarded-For", "192.0.2.130")
+	reqMulti.Header.Add("X-Forwarded-For", "198.51.100.7, not-an-ip")
+	ipStr, directLoopback = ClientIPHop(reqMulti)
+	if ipStr != "198.51.100.7" || directLoopback {
+		t.Fatalf("multi-header proxy ClientIPHop=(%q, %v), want (198.51.100.7, false)", ipStr, directLoopback)
+	}
+
+	// Trailing invalid header line falls back to the rightmost valid IP in earlier lines.
+	reqMultiFallback := httptest.NewRequest(http.MethodGet, "/", nil)
+	reqMultiFallback.RemoteAddr = "127.0.0.1:12345"
+	reqMultiFallback.Header.Add("X-Forwarded-For", "198.51.100.9")
+	reqMultiFallback.Header.Add("X-Forwarded-For", "not-an-ip")
+	ipStr, directLoopback = ClientIPHop(reqMultiFallback)
+	if ipStr != "198.51.100.9" || directLoopback {
+		t.Fatalf("multi-header fallback ClientIPHop=(%q, %v), want (198.51.100.9, false)", ipStr, directLoopback)
+	}
+
+	// Non-loopback peer ignores multiple X-Forwarded-For header lines.
+	reqNonLoopMulti := httptest.NewRequest(http.MethodGet, "/", nil)
+	reqNonLoopMulti.RemoteAddr = "192.0.2.42:54321"
+	reqNonLoopMulti.Header.Add("X-Forwarded-For", "198.51.100.1")
+	reqNonLoopMulti.Header.Add("X-Forwarded-For", "198.51.100.2")
+	if got := ClientIP(reqNonLoopMulti); got != "192.0.2.42" {
+		t.Fatalf("non-loopback multi-header ClientIP=%q, want 192.0.2.42", got)
+	}
+
 	// Invalid RemoteAddr yields empty string and nil IP.
 	reqBad := httptest.NewRequest(http.MethodGet, "/", nil)
 	reqBad.RemoteAddr = "not-a-valid-ip"

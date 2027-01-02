@@ -24,9 +24,11 @@ func DirectPeerIP(r *http.Request) (string, net.IP) {
 func ClientIPHop(r *http.Request) (string, bool) {
 	peerStr, peerIP := DirectPeerIP(r)
 	if peerIP != nil && peerIP.IsLoopback() {
-		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-			// Use rightmost valid IP (closest hop appended by trusted local reverse proxy, never client-spoofed leftmost).
-			parts := strings.Split(xff, ",")
+		// Use rightmost valid IP across all header lines (RFC 9110 section 5.3):
+		// closest hop appended by trusted local reverse proxy, never client-spoofed earlier lines.
+		xffs := r.Header.Values("X-Forwarded-For")
+		for j := len(xffs) - 1; j >= 0; j-- {
+			parts := strings.Split(xffs[j], ",")
 			for i := len(parts) - 1; i >= 0; i-- {
 				cand := strings.Trim(strings.TrimSpace(parts[i]), "[]")
 				if ip := net.ParseIP(cand); ip != nil {
