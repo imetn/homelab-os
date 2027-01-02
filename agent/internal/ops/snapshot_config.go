@@ -67,11 +67,11 @@ var (
 	yamlValueLine  = regexp.MustCompile(`^(\s*(?:-\s+)?['"]?([A-Za-z0-9_.-]+)['"]?\s*:\s+)\S.*$`)
 	yamlListKey    = regexp.MustCompile(`^\s*(?:-\s+)?['"]?([A-Za-z0-9_.-]+)['"]?\s*:\s*(?:#.*)?$`)
 	yamlListItem   = regexp.MustCompile(`^(\s*-\s*)\S`)
-	caddyAuthBlock = regexp.MustCompile(`^\s*(?:basic_auth|basicauth)\b.*\{\s*$`)
+	caddyAuthBlock = regexp.MustCompile(`^\s*(?:basic_auth|basicauth)\b.*\{\s*(?:#.*)?$`)
 	caddyDNSLine   = regexp.MustCompile(`^(\s*(?:acme_dns|dns)\s+\S+\s+)(\S.*)$`)
 	bareValueLine  = regexp.MustCompile(`^(\s*([A-Za-z0-9_.-]+)\s+)(\S.*)$`)
 	leadingSpace   = regexp.MustCompile(`^\s*`)
-	inlineSecret   = regexp.MustCompile(`(?i)\b((?:password|passwd|secret|token|psk|uuid|private-key|pre-shared-key)['"]?\s*:\s*)[^,}\s]+`)
+	inlineSecret   = regexp.MustCompile(`(?i)\b((?:password|passwd|secret|token|psk|uuid|private-key|pre-shared-key)['"]?\s*:\s*)(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^,}\s]+)`)
 	uciEnabledLine = regexp.MustCompile(`(?m)^\s*option\s+enabled\s+['"]?1['"]?\s*$`)
 
 	ErrSnapshotDirUnavailable = errors.New("快照目录不可用")
@@ -98,11 +98,15 @@ func RedactConfig(b []byte) []byte {
 	for i, line := range lines {
 		text := strings.TrimSpace(line)
 		if authDepth > 0 {
+			noComment := text
+			if idx := strings.IndexByte(text, '#'); idx > 0 && (text[idx-1] == ' ' || text[idx-1] == '\t') {
+				noComment = strings.TrimSpace(text[:idx])
+			}
 			switch {
 			case text == "" || strings.HasPrefix(text, "#"):
 			case strings.HasPrefix(text, "}"):
 				authDepth--
-			case strings.HasSuffix(text, "{"):
+			case strings.HasSuffix(noComment, "{"):
 				authDepth++
 			default:
 				lines[i] = leadingSpace.FindString(line) + Redacted
