@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"homelab-agent/internal/sysx"
 )
@@ -102,9 +103,9 @@ func parseUPnPLeases(data []byte) []UPnPLease {
 		}
 		l.Expires = expires
 		if len(f) == 6 {
-			l.Desc = strings.TrimSpace(f[5])
-			if len(l.Desc) > 80 {
-				l.Desc = l.Desc[:80]
+			l.Desc = strings.TrimSpace(strings.ToValidUTF8(f[5], ""))
+			if utf8.RuneCountInString(l.Desc) > 80 {
+				l.Desc = string([]rune(l.Desc)[:80])
 			}
 		}
 		out = append(out, l)
@@ -118,7 +119,7 @@ func (d UPnPDeps) leaseFile() (string, error) {
 	if path == "" {
 		path = "/var/run/miniupnpd.leases"
 	}
-	if strings.Contains(path, "..") || !(strings.HasPrefix(path, "/var/run/") || strings.HasPrefix(path, "/tmp/")) {
+	if strings.Contains(path, "..") || !(strings.HasPrefix(path, "/var/run/") || strings.HasPrefix(path, "/run/") || strings.HasPrefix(path, "/tmp/")) {
 		return "", errors.New("租约文件位置异常")
 	}
 	return path, nil
