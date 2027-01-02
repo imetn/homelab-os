@@ -184,12 +184,20 @@ func (s *Store) Apply(svc Service, before, after []byte) (string, error) {
 		if err = s.save(&e); err != nil {
 			return err
 		}
-		id = e.ID
 		current, err = Read(path, MaxConfig)
 		if err != nil || !bytes.Equal(current, before) {
+			_ = s.clear()
 			return ErrDrift
 		}
-		return sysx.Replace(path, after, e.Mode, true)
+		if err = sysx.Replace(path, after, e.Mode, true); err != nil {
+			if afterCur, readErr := Read(path, MaxConfig); readErr == nil && bytes.Equal(afterCur, before) && s.clear() == nil {
+				return err
+			}
+			id = e.ID
+			return err
+		}
+		id = e.ID
+		return nil
 	})
 	return id, err
 }
