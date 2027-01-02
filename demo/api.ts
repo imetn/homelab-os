@@ -472,6 +472,16 @@ const GET: Record<string, Handler> = {
   "mcp/config": () => ({ ok: true, authEnabled: true, authLocked: false, mcpEnabled: true, corrupt: false }),
   "ai/overview": () => ({ ok: true, overview: { host: "HomeLab Demo", wanOnline: true, onlineDevices: devices.length, totalDevices: devices.length, registeredServices: demoServices.length } }),
   "ai/devices": () => ({ ok: true, total: devices.length, offset: 0, limit: 30, devices: devices.map((d) => ({ mac: d.mac, ip: d.ip, name: d.name, model: d.model, online: true, fixedIp: d.fixed, band: d.band })) }),
+  "service-rules": () => ({
+    ok: true,
+    overrides: [],
+    sources: {
+      geositeUrl: "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat",
+      asnUrl: "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/GeoLite2-ASN.mmdb",
+      autoUpdateHours: 168,
+    },
+    status: { geositeLoaded: false, asnLoaded: false, customCount: 0 },
+  }),
 };
 
 // Only what is listed here works. Every other change is refused.

@@ -7,7 +7,8 @@ import type {
   LiveClientAuditEvent,
   LiveClientThroughputResponse,
 } from "../../engine/liveAdapter";
-import { classifyAppCategory } from "../../engine/appCategory";
+import { classifyService } from "./serviceClassifier";
+import type { LiveServiceIdentity } from "../../engine/api/telemetryApi";
 import { ClientPathStrip } from "../../components/v5/ClientPathStrip";
 import { ConnectionLogList } from "../../components/v5/ConnectionLogList";
 import { ToggleSwitch } from "../../components/ui/Primitives";
@@ -39,6 +40,7 @@ interface ClientDetailViewProps {
   winUpGb?: number;
   recentLogs: LiveClientAuditEvent[];
   recentDomains: LiveClientAuditDomain[];
+  recentServices?: Record<string, LiveServiceIdentity>;
   onStartEditAlias: () => void;
   onCloseClient: () => void;
   onToggleFixedIp: (id: string) => void;
@@ -53,6 +55,7 @@ function ClientAppsAndLogsSection({
   tpWindow,
   refreshing,
   recentDomains,
+  recentServices,
   recentLogs,
   apNodes,
   onModalTabChange,
@@ -60,6 +63,7 @@ function ClientAppsAndLogsSection({
   tpWindow: AuditWindow;
   refreshing: boolean;
   recentDomains: LiveClientAuditDomain[];
+  recentServices?: Record<string, LiveServiceIdentity>;
   recentLogs: LiveClientAuditEvent[];
   apNodes?: ApRadioNode[];
   onModalTabChange: (tab: ClientModalTab) => void;
@@ -69,10 +73,10 @@ function ClientAppsAndLogsSection({
   for (const d of recentDomains) {
     const bytes = (d.d || 0) + (d.u || 0);
     if (bytes <= 0) continue;
-    const cat = classifyAppCategory(d.h);
-    const cur = appMap.get(cat.id);
+    const svc = classifyService(d.h, recentServices);
+    const cur = appMap.get(svc.id);
     if (cur) cur.bytes += bytes;
-    else appMap.set(cat.id, { id: cat.id, label: cat.label, bytes });
+    else appMap.set(svc.id, { id: svc.id, label: svc.name, bytes });
     totalAppBytes += bytes;
   }
   const topApps = Array.from(appMap.values())
@@ -370,6 +374,7 @@ export function ClientDetailView({
   winUpGb,
   recentLogs,
   recentDomains,
+  recentServices,
   onStartEditAlias,
   onCloseClient,
   onToggleFixedIp,
@@ -499,6 +504,7 @@ export function ClientDetailView({
               tpWindow={auditWindow}
               refreshing={auditWindow !== tpWindow}
               recentDomains={recentDomains}
+              recentServices={recentServices}
               recentLogs={recentLogs}
               apNodes={snap.apNodes}
               onModalTabChange={onModalTabChange}

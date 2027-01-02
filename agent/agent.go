@@ -18,6 +18,7 @@ import (
 	"homelab-agent/internal/guardian"
 	"homelab-agent/internal/registry"
 	"homelab-agent/internal/store"
+	"homelab-agent/internal/svcdb"
 )
 
 var (
@@ -113,7 +114,8 @@ type agentSubsystems struct {
 	policy6      *policy6State
 	presence     haPresenceCache
 	auth         *AuthManager
-	services     *registry.Store
+	services      *registry.Store
+	svcClassifier *svcdb.Classifier
 }
 
 // agentRateState holds CPU/RAPL/port/WAN rate samples and WAN probe health.
@@ -284,7 +286,8 @@ func NewAgent(cfg Config) *Agent {
 			autopilot:    NewProxyAutopilot(cfg.DataDir, site.Autopilot),
 			fan:          NewFanController(cfg.DataDir),
 			auth:         newAuthManager(cfg.DataDir),
-			services:     registry.NewStore(cfg.DataDir),
+			services:      registry.NewStore(cfg.DataDir),
+			svcClassifier: svcdb.New(cfg.DataDir),
 		},
 		rates: agentRateState{
 			prevPortSamples: make(map[string]prevPortState),
