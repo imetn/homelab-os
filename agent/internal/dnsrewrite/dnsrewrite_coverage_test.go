@@ -177,14 +177,14 @@ func TestChecksRebuildChecksHostsAndAnswerOK(t *testing.T) {
 		"2001:db8::20 beta.example",
 	}, "\n")
 	parsed := ParseHosts([]byte(raw))
-	if len(parsed) != 3 {
-		t.Fatalf("ParseHosts len = %d, want 3 (%+v)", len(parsed), parsed)
+	if len(parsed) != 2 {
+		t.Fatalf("ParseHosts len = %d, want 2 (%+v)", len(parsed), parsed)
 	}
-	if parsed[1].Domain != "alpha.example" || parsed[1].A != "192.0.2.10" || parsed[1].AAAA != "2001:db8::10" {
-		t.Fatalf("unexpected alpha entry: %+v", parsed[1])
+	if parsed[0].Domain != "alpha.example" || parsed[0].A != "192.0.2.10" || parsed[0].AAAA != "2001:db8::10" {
+		t.Fatalf("unexpected alpha entry: %+v", parsed[0])
 	}
-	if parsed[2].Domain != "beta.example" || parsed[2].A != "" || parsed[2].AAAA != "2001:db8::20" {
-		t.Fatalf("unexpected beta entry: %+v", parsed[2])
+	if parsed[1].Domain != "beta.example" || parsed[1].A != "" || parsed[1].AAAA != "2001:db8::20" {
+		t.Fatalf("unexpected beta entry: %+v", parsed[1])
 	}
 
 	from := []DNSRewrite{

@@ -218,25 +218,31 @@ func ParseHosts(b []byte) []DNSRewrite {
 	byDomain := map[string]*DNSRewrite{}
 	var order []string
 	for _, line := range strings.Split(string(b), "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
+		if idx := strings.IndexByte(line, '#'); idx >= 0 {
+			line = line[:idx]
 		}
 		fields := strings.Fields(line)
 		if len(fields) < 2 {
 			continue
 		}
-		ip, domain := fields[0], strings.ToLower(strings.TrimSuffix(fields[1], "."))
+		addr, err := netip.ParseAddr(fields[0])
+		if err != nil || addr.Zone() != "" || addr.Is4In6() {
+			continue
+		}
+		domain := strings.ToLower(strings.TrimSuffix(fields[1], "."))
+		if domain == "" {
+			continue
+		}
 		e := byDomain[domain]
 		if e == nil {
 			e = &DNSRewrite{Domain: domain}
 			byDomain[domain] = e
 			order = append(order, domain)
 		}
-		if ip4 := net.ParseIP(ip); ip4 != nil && ip4.To4() != nil {
-			e.A = ip
-		} else if ip6 := net.ParseIP(ip); ip6 != nil {
-			e.AAAA = ip
+		if addr.Is4() {
+			e.A = addr.String()
+		} else {
+			e.AAAA = addr.String()
 		}
 	}
 	out := make([]DNSRewrite, 0, len(order))
