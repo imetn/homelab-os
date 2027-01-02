@@ -17,6 +17,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/showwin/speedtest-go/speedtest"
 	"homelab-agent/internal/config"
@@ -311,6 +312,11 @@ func TestUPnPAuditStatusAndRevoke(t *testing.T) {
 	if len(parsed) != 2 || len(parsed[0].Desc) != 80 {
 		t.Fatalf("parseUPnPLeases = %+v", parsed)
 	}
+	cjkDesc := strings.Repeat("测", 90)
+	cjkParsed := parseUPnPLeases([]byte("TCP:8081:192.0.2.12:8081:0:" + cjkDesc + "\n"))
+	if len(cjkParsed) != 1 || !utf8.ValidString(cjkParsed[0].Desc) || utf8.RuneCountInString(cjkParsed[0].Desc) != 80 {
+		t.Fatalf("UTF-8 parseUPnPLeases = %+v (valid=%v runes=%d)", cjkParsed, len(cjkParsed) == 1 && utf8.ValidString(cjkParsed[0].Desc), utf8.RuneCountInString(cjkParsed[0].Desc))
+	}
 
 	// Status & Revoke with in-memory file simulation
 	content := "TCP:8080:192.0.2.10:8080:0:Web\nUDP:9000:192.0.2.11:9000:0:Game\n"
@@ -349,6 +355,30 @@ func TestUPnPAuditStatusAndRevoke(t *testing.T) {
 	dBadPath.UCI = func(key string) string { return "/etc/miniupnpd.leases" }
 	if err := dBadPath.Revoke(context.Background(), "TCP", 8080); err == nil {
 		t.Fatal("expected error for invalid lease path")
+	}
+	// /run/ accepted, traversal beneath /run/ rejected
+	dRunPath := mkDeps()
+	dRunPath.UCI = func(key string) string {
+		if key == "upnpd.config.enabled" {
+			return "1"
+		}
+		return "/run/miniupnpd.leases"
+	}
+	if stRun := dRunPath.Status(); !stRun.Known || len(stRun.Leases) != 2 {
+		t.Fatalf("/run/ lease path Status = %+v, want Known=true len=2", stRun)
+	}
+	dRunTraversal := mkDeps()
+	dRunTraversal.UCI = func(key string) string {
+		if key == "upnpd.config.enabled" {
+			return "1"
+		}
+		return "/run/../etc/miniupnpd.leases"
+	}
+	if stTrav := dRunTraversal.Status(); stTrav.Known {
+		t.Fatalf("/run/../etc should be rejected: %+v", stTrav)
+	}
+	if err := dRunTraversal.Revoke(context.Background(), "TCP", 8080); err == nil {
+		t.Fatal("expected error for /run/../etc lease path")
 	}
 
 	// Revoke invalid params & missing lease
